@@ -39,8 +39,9 @@ export function createCharacterController(scene, world, particles) {
     vaultEnd: new THREE.Vector3(),
     vaultPeakY: 1.5,
     canVault: false,
-    // Roll recovery
+    // Roll recovery & melee
     rollTimer: 0,
+    meleeTimer: 0,
   };
 
   rig.root.position.copy(state.pos);
@@ -91,6 +92,24 @@ export function createCharacterController(scene, world, particles) {
       return;
     }
     rig.root.visible = true;
+
+    // Punch / Kick melee on G key
+    if (input.meleePressed && state.grounded && state.fsm !== 'VAULT' && state.meleeTimer <= 0) {
+      state.meleeTimer = 0.36;
+      state.fsm = 'MELEE';
+      onEvent?.('melee', { x: state.pos.x + Math.sin(state.heading) * 1.2, y: state.pos.y + 1, z: state.pos.z + Math.cos(state.heading) * 1.2 });
+    }
+    if (state.meleeTimer > 0) {
+      state.meleeTimer -= dt;
+      const p = Math.sin((1 - state.meleeTimer / 0.36) * Math.PI);
+      rig.rightArm.rotation.x = -1.6 * p;
+      rig.leftArm.rotation.x = 0.4 * p;
+      rig.torso.rotation.y = -0.45 * p;
+      if (state.meleeTimer <= 0) {
+        rig.torso.rotation.y = 0;
+        state.fsm = 'IDLE';
+      }
+    }
 
     // Handle active vault arc
     if (state.fsm === 'VAULT') {

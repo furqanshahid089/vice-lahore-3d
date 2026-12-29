@@ -92,6 +92,8 @@ export function createWorld(scene, renderer) {
     streetLightBulbs: [],
     windowMats: [],
     roadSegmentsForMap: [],
+    lodDetails: [],
+    thunderFlash: 0,
   };
 
   // --- 1. Golden Hour Sky Dome & Dynamic Environment Reflections ---
@@ -467,12 +469,19 @@ export function createWorld(scene, renderer) {
     });
     buildTrafficSignalRig(scene, world, 0, az);
 
-    // East intersection too
+    // East intersection too — visible traffic signal + crosswalks!
     const eix = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_LAYOUT.eastBlvdW, ROAD_LAYOUT.aveW), patchAsphaltMat);
     eix.rotation.x = -Math.PI / 2;
     eix.position.set(ROAD_LAYOUT.eastBlvdX, 0.03, az);
     eix.receiveShadow = true;
     scene.add(eix);
+    const ecw1 = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_LAYOUT.eastBlvdW - 3, 2.6), crosswalkMat);
+    ecw1.rotation.x = -Math.PI / 2;
+    ecw1.position.set(ROAD_LAYOUT.eastBlvdX, 0.036, az - ROAD_LAYOUT.aveW / 2 - 1.5);
+    scene.add(ecw1);
+    const ecw2 = ecw1.clone();
+    ecw2.position.z = az + ROAD_LAYOUT.aveW / 2 + 1.5;
+    scene.add(ecw2);
     world.trafficSignals.push({
       id: `eix_${az}`,
       x: ROAD_LAYOUT.eastBlvdX,
@@ -481,6 +490,7 @@ export function createWorld(scene, renderer) {
       timer: 1.5,
       reservedBy: null,
     });
+    buildTrafficSignalRig(scene, world, ROAD_LAYOUT.eastBlvdX, az, `eix_${az}`);
     // East Blvd signal rig (was missing — only Main Blvd had visible signals)
     buildTrafficSignalRig(scene, world, ROAD_LAYOUT.eastBlvdX, az, `eix_${az}`);
 
@@ -659,16 +669,28 @@ export function createWorld(scene, renderer) {
 
   artDecoSpecs.forEach((b) => buildArtDecoBuilding(scene, world, b));
 
-  // --- 9. Lush Tropical Palm Trees & Warm Streetlights along Wide Boulevard ---
-  for (let z = -132; z <= 132; z += 16) {
+  // --- 8b. Iconic Lahore Skyline Landmarks + Enterable Interiors ---
+  buildMinarEPakistan(scene, -10, -172);
+  buildDataDarbar(scene, -68, -96);
+  buildBadshahiMosque(scene, -108, -148);
+  buildPetrolTuckShop(scene, -22, -38);
+  buildCarGarageBay(scene, 36, 40);
+
+  // --- 9. Instanced Tropical Palm Trees (50+ palms in 2 draw calls!) & Streetlights ---
+  const palmPositions = [];
+  for (let z = -136; z <= 136; z += 12) {
     if (aveZs.some((az) => Math.abs(z - az) < 15)) continue;
-    addPalmTree(scene, world, -20.2, 0.22, z, 1.05 + Math.sin(z) * 0.14);
-    addPalmTree(scene, world, 20.2, 0.2, z + 4, 1.02 + Math.sin(z * 0.5) * 0.14);
-    if (Math.abs(z % 32) < 16) {
+    palmPositions.push({ x: -20.2, y: 0.22, z, s: 1.0 + Math.sin(z) * 0.14 });
+    palmPositions.push({ x: 20.2, y: 0.2, z: z + 4, s: 1.0 + Math.cos(z) * 0.14 });
+    if (Math.abs(z % 36) < 12) {
+      palmPositions.push({ x: 96, y: 0.0, z, s: 0.95 });
+    }
+    if (Math.abs(z % 32) < 12) {
       addStreetLight(scene, world, -19.2, z, 1);
       addStreetLight(scene, world, 19.2, z, -1);
     }
   }
+  addInstancedPalms(scene, palmPositions);
 
   // Subtle ambient waypoint beacon in 3D space
   const beaconGeo = new THREE.CylinderGeometry(0.18, 0.18, 22, 12);
@@ -803,22 +825,43 @@ export function createWorld(scene, renderer) {
     return world.waypoints[world.activeWaypointIndex];
   };
 
-  world.update = (dt, elapsed) => {
+  world.fastForwardTime = (hours = 4) => {
+    world.timeOfDay = (world.timeOfDay + hours) % 24;
+    return world.dayNight.update(world.timeOfDay);
+  };
+
+  world.update = (dt, elapsed, focusPos = null) => {
     world.wetUniforms.uTime.value = elapsed;
 
-    // Day/night cycle lighting
+    // Day/night cycle lighting + thunder flash
     const dn = world.dayNight.update(world.timeOfDay);
     world.dayNightLabel = dn.label;
     world.wetUniforms.uSunDir.value.copy(dn.sunDir);
+    world.thunderFlash = Math.max(0, world.thunderFlash - dt * 2.5);
 
     if (sunLight) {
       sunLight.color.copy(dn.sunColor);
-      sunLight.intensity = dn.sunIntensity * THREE.MathUtils.lerp(1.0, 0.65, world.wetness);
+      sunLight.intensity = dn.sunIntensity * THREE.MathUtils.lerp(1.0, 0.65, world.wetness) + world.thunderFlash * 3.5;
+      if (focusPos) {
+        sunLight.position.set(
+          focusPos.x + dn.sunDir.x * 130,
+          Math.max(25, dn.sunDir.y * 130),
+          focusPos.z + dn.sunDir.z * 130
+        );
+        sunLight.target.position.set(focusPos.x, 0, focusPos.z);
+        sunLight.target.updateMatrixWorld();
+      }
     }
     if (hemiLight) {
       hemiLight.color.copy(dn.skyColor);
       hemiLight.groundColor.copy(dn.groundColor);
-      hemiLight.intensity = dn.hemiIntensity;
+      hemiLight.intensity = dn.hemiIntensity + world.thunderFlash * 1.4;
+    }
+    if (focusPos) {
+      for (const lod of world.lodDetails) {
+        const dSq = (lod.x - focusPos.x) ** 2 + (lod.z - focusPos.z) ** 2;
+        lod.group.visible = dSq < 135 * 135;
+      }
     }
     scene.fog.density = THREE.MathUtils.lerp(0.0005, 0.0012, world.wetness) + dn.night * 0.0004;
 
@@ -1071,18 +1114,21 @@ function buildArtDecoBuilding(scene, world, spec) {
     g.add(cornerFin);
   });
 
-  // Balcony slab bands every few floors
+  // Balcony slab bands every few floors (wrapped in LOD group!)
+  const detailLod = new THREE.Group();
   const bands = Math.max(2, Math.floor(baseH / 5.5));
   for (let i = 1; i <= bands; i++) {
     const by = podiumH + (i / (bands + 1)) * baseH;
     const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.75, 0.34, d + 0.75), concreteMat);
     slab.position.y = by;
     slab.castShadow = true;
-    g.add(slab);
+    detailLod.add(slab);
     const rail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.78, 0.55, d + 0.78), glassMat);
     rail.position.y = by + 0.42;
-    g.add(rail);
+    detailLod.add(rail);
   }
+  g.add(detailLod);
+  world.lodDetails.push({ x, z, group: detailLod });
 
   // 3. Upper Setback Penthouse Tier
   const topH = (h - podiumH) * 0.24;
@@ -1658,4 +1704,151 @@ function buildGaddafiStadium(scene, x, z) {
   }
 
   scene.add(g);
+}
+
+function buildMinarEPakistan(scene, x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf7f4ef, roughness: 0.45, metalness: 0.1 });
+  const greenMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.55 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xf4978e, emissive: 0xf4978e, emissiveIntensity: 0.6 });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 10.5, 2.5, 5), greenMat);
+  base.position.y = 1.25;
+  g.add(base);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 7.5, 5.5, 10), marbleMat);
+  plinth.position.y = 5.2;
+  g.add(plinth);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 3.6, 36, 10), marbleMat);
+  shaft.position.y = 25;
+  shaft.castShadow = true;
+  g.add(shaft);
+  const gallery = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.4, 8, 16), accentMat);
+  gallery.rotation.x = Math.PI / 2;
+  gallery.position.y = 32;
+  g.add(gallery);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 10), marbleMat);
+  dome.position.y = 43.5;
+  g.add(dome);
+  scene.add(g);
+}
+
+function buildDataDarbar(scene, x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfaf7f2, roughness: 0.5 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.75, roughness: 0.25 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(22, 10, 18), whiteMat);
+  body.position.y = 5;
+  g.add(body);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), goldMat);
+  dome.position.y = 10;
+  g.add(dome);
+  [[-10, -8], [10, -8], [-10, 8], [10, 8]].forEach(([mx, mz]) => {
+    const min = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.0, 22, 10), whiteMat);
+    min.position.set(mx, 11, mz);
+    g.add(min);
+  });
+  scene.add(g);
+}
+
+function buildBadshahiMosque(scene, x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const redMat = new THREE.MeshStandardMaterial({ color: 0x9e4332, roughness: 0.8 });
+  const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf8f5f0, roughness: 0.45 });
+  const hall = new THREE.Mesh(new THREE.BoxGeometry(34, 14, 18), redMat);
+  hall.position.y = 7;
+  g.add(hall);
+  [0, -9, 9].forEach((dx, idx) => {
+    const r = idx === 0 ? 5.8 : 4.2;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), marbleMat);
+    dome.position.set(dx, 14, 0);
+    g.add(dome);
+  });
+  [[-18, -10], [18, -10], [-18, 10], [18, 10]].forEach(([mx, mz]) => {
+    const min = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 32, 12), redMat);
+    min.position.set(mx, 16, mz);
+    g.add(min);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(1.3, 10, 8), marbleMat);
+    cap.position.set(mx, 32.5, mz);
+    g.add(cap);
+  });
+  scene.add(g);
+}
+
+function buildPetrolTuckShop(scene, x, z) {
+  // Open-front Fuel Canopy + Tuck Shop interior you can walk/drive right into!
+  const g = new THREE.Group();
+  g.position.set(x, 0.22, z);
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x1FB5A3, roughness: 0.4 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4eee6, roughness: 0.7 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffb703, emissiveIntensity: 1.4 });
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.4, 8.5), canopyMat);
+  roof.position.y = 3.8;
+  roof.castShadow = true;
+  g.add(roof);
+  [[-2.6, -3.4], [2.6, -3.4], [-2.6, 3.4], [2.6, 3.4]].forEach(([px, pz]) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.8, 8), wallMat);
+    p.position.set(px, 1.9, pz);
+    g.add(p);
+  });
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 3.6), glowMat);
+  counter.position.set(-2.2, 0.55, 0);
+  g.add(counter);
+  scene.add(g);
+}
+
+function buildCarGarageBay(scene, x, z) {
+  // Open Drive-In Repair Garage Bay at Liberty Parking
+  const g = new THREE.Group();
+  g.position.set(x, 0.02, z);
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x232d3b, roughness: 0.4, metalness: 0.7 });
+  const neonMat = new THREE.MeshStandardMaterial({ color: 0x3ce3ce, emissive: 0x3ce3ce, emissiveIntensity: 2.0 });
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.4, 10.0), steelMat);
+  roof.position.y = 4.2;
+  roof.castShadow = true;
+  g.add(roof);
+  [[-3.6, -4.4], [3.6, -4.4], [-3.6, 4.4], [3.6, 4.4]].forEach(([px, pz]) => {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.2, 0.35), steelMat);
+    col.position.set(px, 2.1, pz);
+    g.add(col);
+  });
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.4, 0.25), neonMat);
+  sign.position.set(0, 4.1, -5.05);
+  g.add(sign);
+  scene.add(g);
+}
+
+function addInstancedPalms(scene, positions) {
+  const count = positions.length;
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.30, 9.2, 7);
+  trunkGeo.translate(0, 4.6, 0);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7e5f47, roughness: 0.9 });
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
+  trunkInst.castShadow = true;
+
+  // Lush multi-frond merged crown cone cluster
+  const crownGeo = new THREE.DodecahedronGeometry(2.8, 1);
+  crownGeo.scale(1.25, 0.45, 1.25);
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.62 });
+  const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, count);
+  crownInst.castShadow = true;
+
+  const dummy = new THREE.Object3D();
+  positions.forEach((p, i) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.scale.set(p.s, p.s, p.s);
+    dummy.rotation.set(0, (i * 1.1) % Math.PI, 0);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(p.x, p.y + 9.2 * p.s, p.z);
+    dummy.updateMatrix();
+    crownInst.setMatrixAt(i, dummy.matrix);
+  });
+  trunkInst.instanceMatrix.needsUpdate = true;
+  crownInst.instanceMatrix.needsUpdate = true;
+  scene.add(trunkInst);
+  scene.add(crownInst);
 }

@@ -9,6 +9,7 @@ export function createAudioEngine() {
     { name: 'DRIFT 104', track: 'NIGHT RUN', bpm: 118, bass: [82.4, 82.4, 98, 110], pad: [164.8, 246.9, 329.6] },
     { name: 'COKE STUDIO FM', track: 'TERE BINA', bpm: 76, bass: [146.8, 130.8, 110, 123.5], pad: [293.7, 349.2, 440.0] },
     { name: 'PUNJAB RADIO', track: 'BHANGRA BEAT', bpm: 136, bass: [98, 110, 130.8, 110], pad: [196, 246.9, 329.6] },
+    { name: 'PINDI BOYS 105', track: 'GULBERG DRIP', bpm: 142, bass: [73.4, 73.4, 87.3, 98], pad: [146.8, 220, 293.7] },
     { name: 'LAHORE FM 89', track: 'DESI GROOVES', bpm: 94, bass: [87.3, 87.3, 98, 110], pad: [174.6, 220, 261.6] },
     { name: 'RADIO OFF', track: 'AMBIENT COAST', bpm: 0, bass: [], pad: [] },
   ];
@@ -226,5 +227,45 @@ export function createAudioEngine() {
     }
   }
 
-  return { unlock, cycleStation, getStation, playImpact, playVault, playGunshot, playDryClick, setSiren, playAmbient, update };
+  function playCash() {
+    if (!ctx) return;
+    playNote(880, 0.08, 'sine', 0.14);
+    setTimeout(() => playNote(1174, 0.14, 'sine', 0.12), 60);
+  }
+
+  function playMelee() {
+    if (!ctx) return;
+    playNote(135, 0.09, 'triangle', 0.18);
+  }
+
+  function playThunder() {
+    if (!ctx) return;
+    playNote(48, 1.1, 'sawtooth', 0.24);
+  }
+
+  let screechTimer = 0;
+  function setTireScreech(active, dt) {
+    if (!ctx || !active) return;
+    screechTimer -= dt;
+    if (screechTimer <= 0) {
+      screechTimer = 0.11;
+      playNote(920 + Math.random() * 140, 0.1, 'sawtooth', 0.032);
+    }
+  }
+
+  let voiceCooldown = 0;
+  function playNpcVoice(phrase = 'Oye bach ke!') {
+    voiceCooldown = Math.max(0, voiceCooldown - 1);
+    if (typeof window === 'undefined' || !window.speechSynthesis || voiceCooldown > 0) return;
+    voiceCooldown = 2;
+    try {
+      const u = new SpeechSynthesisUtterance(phrase);
+      u.rate = 1.15;
+      u.pitch = 0.95 + Math.random() * 0.2;
+      u.volume = 0.35;
+      window.speechSynthesis.speak(u);
+    } catch { /* ignore */ }
+  }
+
+  return { unlock, cycleStation, getStation, playImpact, playVault, playGunshot, playDryClick, setSiren, playAmbient, playCash, playMelee, playThunder, setTireScreech, playNpcVoice, update };
 }

@@ -19,6 +19,13 @@ export function createHudController(world, handlers = {}) {
     speedLimit: document.getElementById('hud-speed-limit'),
     surfaceChip: document.getElementById('hud-surface-chip'),
     weatherChip: document.getElementById('hud-weather-chip'),
+    timePhase: document.getElementById('hud-time-phase'),
+    missionBanner: document.getElementById('mission-banner'),
+    missionTitle: document.getElementById('mission-title'),
+    missionObj: document.getElementById('mission-obj'),
+    missionTimer: document.getElementById('mission-timer'),
+    lensRain: document.getElementById('lens-rain'),
+    phoneMenu: document.getElementById('phone-menu'),
     cashRow: document.getElementById('hud-cash-row'),
     cash: document.getElementById('hud-cash'),
     weaponName: document.getElementById('hud-weapon-name'),
@@ -89,11 +96,32 @@ export function createHudController(world, handlers = {}) {
 
   // Bind clickable HUD micro-buttons cleanly
   document.getElementById('btn-weather-chip')?.addEventListener('click', () => handlers.onPromptAction?.('weather'));
+  document.getElementById('btn-time-chip')?.addEventListener('click', () => handlers.onPromptAction?.('time'));
   document.getElementById('btn-cutscene-chip')?.addEventListener('click', () => handlers.onPromptAction?.('cutscene'));
   document.getElementById('btn-weapon-swap')?.addEventListener('click', () => handlers.onPromptAction?.('weapon'));
   document.getElementById('btn-radio-cycle')?.addEventListener('click', () => handlers.onPromptAction?.('radio'));
   document.getElementById('btn-help-toggle')?.addEventListener('click', () => el.controlsDrawer?.classList.toggle('hidden'));
   document.getElementById('btn-help-close')?.addEventListener('click', () => el.controlsDrawer?.classList.add('hidden'));
+  document.getElementById('btn-phone-toggle')?.addEventListener('click', () => togglePhoneMenu());
+  document.getElementById('btn-phone-close')?.addEventListener('click', () => el.phoneMenu?.classList.add('hidden'));
+  document.querySelectorAll('.phone-app-btn[data-mission]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      handlers.onPromptAction?.('mission', btn.dataset.mission);
+      el.phoneMenu?.classList.add('hidden');
+    });
+  });
+  document.getElementById('btn-phone-mechanic')?.addEventListener('click', () => {
+    handlers.onPromptAction?.('mechanic');
+    el.phoneMenu?.classList.add('hidden');
+  });
+  document.getElementById('btn-phone-bribe')?.addEventListener('click', () => {
+    handlers.onPromptAction?.('bribe');
+    el.phoneMenu?.classList.add('hidden');
+  });
+  document.getElementById('btn-phone-summon')?.addEventListener('click', () => {
+    handlers.onPromptAction?.('summonCar');
+    el.phoneMenu?.classList.add('hidden');
+  });
 
   const mapCtx = el.minimap.getContext('2d');
   let lastPromptSig = '';
@@ -132,6 +160,11 @@ export function createHudController(world, handlers = {}) {
 
   function toggleControlsDrawer() {
     el.controlsDrawer?.classList.toggle('hidden');
+  }
+
+  function togglePhoneMenu() {
+    el.phoneMenu?.classList.toggle('hidden');
+    return !el.phoneMenu?.classList.contains('hidden');
   }
 
   function headingToBearingDeg(headingRad) {
@@ -174,7 +207,7 @@ export function createHudController(world, handlers = {}) {
     }
   }
 
-  function renderMinimap(playerPos, heading, vehiclePos, trafficCars, activeWaypoint, inVehicle, policeCars) {
+  function renderMinimap(playerPos, heading, vehiclePos, trafficCars, activeWaypoint, inVehicle, copPositions = [], missionTarget = null) {
     const ctx = mapCtx;
     const W = el.minimap.width;
     const H = el.minimap.height;
@@ -275,6 +308,26 @@ export function createHudController(world, handlers = {}) {
       ctx.fill();
     }
 
+    // Police cop blips (alternating red/blue!)
+    if (copPositions.length > 0) {
+      const copCol = Math.floor(performance.now() / 220) % 2 === 0 ? '#FF4444' : '#3A86FF';
+      ctx.fillStyle = copCol;
+      for (const cp of copPositions) {
+        ctx.beginPath();
+        ctx.arc(wx(cp.x), wz(cp.z), 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Active Mission Checkpoint blip
+    if (missionTarget) {
+      ctx.strokeStyle = '#3CE3CE';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(wx(missionTarget.x), wz(missionTarget.z), 7.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Parked GT car marker when on foot
     if (!inVehicle && vehiclePos) {
       ctx.fillStyle = '#3CE3CE';
@@ -330,10 +383,24 @@ export function createHudController(world, handlers = {}) {
     const {
       pos, heading, mode, surfaceType, speedZone, cash, weapon, wantedLevel,
       health, armor, stamina, vehicle, character, trafficCars, activeWaypoint,
-      radio, usingGamepad, nearbyCar, dayNightLabel, policeNear, wantedClear,
+      radio, usingGamepad, nearbyCar, dayNightLabel, copPositions = [], missionState = null,
     } = data;
 
     el.root.setAttribute('data-mode', mode);
+    if (el.timePhase && world.dayNightLabel) {
+      el.timePhase.textContent = world.dayNightLabel;
+    }
+    if (el.lensRain) {
+      el.lensRain.style.opacity = world.wetness > 0.72 ? String(((world.wetness - 0.72) / 0.28) * 0.75) : '0';
+    }
+    if (el.missionBanner) {
+      el.missionBanner.classList.toggle('hidden', !missionState);
+      if (missionState) {
+        el.missionTitle.textContent = missionState.title;
+        el.missionObj.textContent = missionState.objective;
+        el.missionTimer.textContent = `${missionState.timeLeft}s`;
+      }
+    }
 
     // Compass
     updateCompass(pos, heading, activeWaypoint);
@@ -383,7 +450,7 @@ export function createHudController(world, handlers = {}) {
     el.elevVal.textContent = `${elevM}m`;
     el.elevArrow.textContent = pos.y > 0.8 ? '▲' : pos.y < -0.25 ? '▼' : '●';
 
-    renderMinimap(pos, heading, vehicle.state.pos, trafficCars, activeWaypoint, mode === 'vehicle', data.policeCars || []);
+    renderMinimap(pos, heading, vehicle.state.pos, trafficCars, activeWaypoint, mode === 'vehicle', copPositions, missionState?.target || null);
 
     // Bottom-right: Vehicle SVG radial tachometer & wireframe damage
     const inCar = mode === 'vehicle';
@@ -447,5 +514,5 @@ export function createHudController(world, handlers = {}) {
     el.eq.setAttribute('data-playing', radio.playing ? 'true' : 'false');
   }
 
-  return { update, showToast, setCutscene, toggleControlsDrawer };
+  return { update, showToast, setCutscene, toggleControlsDrawer, togglePhoneMenu };
 }

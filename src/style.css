@@ -1019,6 +1019,137 @@ body.cutscene .letterbox { height: clamp(44px, 7.5vh, 84px); }
   transition: opacity 0.25s ease;
 }
 
+/* Rain Droplets on Camera Lens */
+.lens-rain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  background-image:
+    radial-gradient(2px 6px at 14% 22%, rgba(220, 240, 255, 0.6), transparent),
+    radial-gradient(3px 8px at 38% 68%, rgba(220, 240, 255, 0.5), transparent),
+    radial-gradient(2px 5px at 66% 18%, rgba(220, 240, 255, 0.55), transparent),
+    radial-gradient(3px 7px at 84% 52%, rgba(220, 240, 255, 0.5), transparent),
+    radial-gradient(2px 6px at 25% 84%, rgba(220, 240, 255, 0.45), transparent),
+    radial-gradient(2px 5px at 74% 82%, rgba(220, 240, 255, 0.55), transparent);
+  background-size: 280px 280px;
+  transition: opacity 0.5s ease;
+}
+
+/* Mission Banner */
+.mission-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 14px;
+  background: var(--bg-obsidian-deep);
+  border-left: 3px solid var(--teal-bright);
+  clip-path: var(--chamfer-sm);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+.mission-title { color: var(--teal-bright); }
+.mission-obj { color: var(--text); }
+.mission-timer { color: var(--coral); font-variant-numeric: tabular-nums; }
+
+.utility-row {
+  display: flex;
+  gap: 6px;
+}
+
+/* GTA-Style Smartphone Menu */
+.phone-menu {
+  position: fixed;
+  bottom: calc(var(--pad) + 70px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 278px;
+  padding: 14px;
+  border-top: 3px solid var(--coral);
+  pointer-events: auto;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.phone-notch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: var(--coral);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 6px;
+}
+.phone-section { display: flex; flex-direction: column; gap: 6px; }
+.phone-sec-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+.phone-app-btn {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  clip-path: var(--chamfer-sm);
+  text-align: left;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.phone-app-btn:hover { background: rgba(255, 255, 255, 0.14); border-color: var(--teal-bright); }
+.phone-app-btn strong { font-family: var(--font-display); font-size: 13px; letter-spacing: 0.07em; color: var(--text); }
+.phone-app-btn span { font-size: 10px; color: var(--text-dim); }
+.phone-app-btn.teal strong { color: var(--teal-bright); }
+.phone-app-btn.coral strong { color: var(--coral); }
+
+/* Touch / Mobile Controls */
+.touch-controls {
+  position: fixed;
+  inset: auto 16px 110px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 22;
+}
+.touch-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(3, 44px);
+  gap: 4px;
+  pointer-events: auto;
+}
+.t-btn, .t-act {
+  cursor: pointer;
+  background: var(--bg-obsidian);
+  border: 1.5px solid var(--border-subtle);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 700;
+  border-radius: 6px;
+  touch-action: none;
+}
+.t-up { grid-column: 2; grid-row: 1; }
+.t-left { grid-column: 1; grid-row: 2; }
+.t-right { grid-column: 3; grid-row: 2; }
+.t-down { grid-column: 2; grid-row: 3; }
+.touch-actions { display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+.t-act { padding: 10px 14px; font-size: 13px; letter-spacing: 0.08em; }
+.t-act.coral { border-color: var(--coral); color: var(--coral); }
+.t-act.teal { border-color: var(--teal-bright); color: var(--teal-bright); }
+
 /* ---------- Editorial Minimalist Start Screen (NO Blurry Box!) ---------- */
 .start-overlay {
   position: fixed;

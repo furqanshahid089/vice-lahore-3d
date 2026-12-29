@@ -11,9 +11,10 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- Cinematic Cutscene Letterbox & High-Speed Edge Accents -->
+  <!-- Cinematic Cutscene Letterbox, Lens Rain Droplets & High-Speed Edge Accents -->
   <div id="letterbox-top" class="letterbox"></div>
   <div id="letterbox-bottom" class="letterbox"></div>
+  <div id="lens-rain" class="lens-rain"></div>
   <div id="speed-lines" class="speed-lines"></div>
 
   <!-- Vice Lahore AAA HUD System (Zero Blur, Chamfered High-Contrast Panels) -->
@@ -33,6 +34,11 @@
           <span id="compass-wp-label" class="compass-wp-label">LIBERTY CHOWK</span>
           <span id="compass-wp-dist" class="compass-wp-dist">98m</span>
         </div>
+      </div>
+      <div id="mission-banner" class="mission-banner hidden">
+        <span id="mission-title" class="mission-title">LIBERTY EXPRESS</span>
+        <span id="mission-obj" class="mission-obj">LIBERTY CHOWK (1/3)</span>
+        <span id="mission-timer" class="mission-timer">65s</span>
       </div>
       <div id="toast-feed" class="toast-feed" aria-live="polite"></div>
     </section>
@@ -55,6 +61,10 @@
           <button id="btn-weather-chip" type="button" class="status-chip chip-teal chip-btn" title="Cycle Weather (V)">
             <span id="hud-weather-chip">DAMP</span>
             <kbd>V</kbd>
+          </button>
+          <button id="btn-time-chip" type="button" class="status-chip chip-btn" title="Fast-Forward Time (T)">
+            <span id="hud-time-phase">GOLDEN</span>
+            <kbd>T</kbd>
           </button>
           <button id="btn-cutscene-chip" type="button" class="status-chip chip-btn" title="Cinematic View (C)">
             <span>CAM</span>
@@ -90,10 +100,15 @@
           </div>
         </div>
       </div>
-      <!-- Quick Help Toggle -->
-      <button id="btn-help-toggle" type="button" class="mini-utility-btn" title="Controls Guide (H)">
-        <kbd>H</kbd> CONTROLS
-      </button>
+      <!-- Quick Help & Phone Menu Toggles -->
+      <div class="utility-row">
+        <button id="btn-phone-toggle" type="button" class="mini-utility-btn" title="Phone / Missions (P)">
+          <kbd>P</kbd> PHONE
+        </button>
+        <button id="btn-help-toggle" type="button" class="mini-utility-btn" title="Controls Guide (H)">
+          <kbd>H</kbd> CONTROLS
+        </button>
+      </div>
     </section>
 
     <!-- BOTTOM-LEFT: Tactical Radar Minimap + Docked Segmented Vitals -->
@@ -220,13 +235,67 @@
         <div><kbd>SHIFT</kbd> Sprint</div>
         <div><kbd>Z</kbd> Strafe Mode</div>
         <div><kbd>F</kbd> / <kbd>E</kbd> Enter / Exit Car</div>
+        <div><kbd>CLICK</kbd> / <kbd>X</kbd> Fire Weapon</div>
+        <div><kbd>G</kbd> Melee Punch / Kick</div>
+        <div><kbd>R</kbd> Reload / Repair Car</div>
         <div><kbd>SPACE</kbd> Jump / Vault / Drift</div>
+        <div><kbd>T</kbd> Fast-Forward Time</div>
         <div><kbd>V</kbd> Cycle Wetness</div>
+        <div><kbd>P</kbd> Phone / Missions</div>
         <div><kbd>C</kbd> Cutscene Camera</div>
         <div><kbd>M</kbd> Radio Station</div>
-        <div><kbd>R</kbd> Repair Car</div>
-        <div><kbd>Q</kbd> Switch Weapon</div>
-        <div><kbd>MOUSE</kbd> Drag to Look</div>
+        <div><kbd>SCROLL</kbd> Minimap Zoom</div>
+      </div>
+    <!-- GTA-Style Smartphone Menu (Missions, Contacts, Quick Actions — Toggled with P) -->
+    <div id="phone-menu" class="vc-panel phone-menu hidden">
+      <div class="phone-notch">
+        <span>VICE OS // LAHORE</span>
+        <button id="btn-phone-close" type="button" class="drawer-close" aria-label="Close">×</button>
+      </div>
+      <div class="phone-section">
+        <div class="phone-sec-title">MISSIONS</div>
+        <button class="phone-app-btn" data-mission="delivery" type="button">
+          <strong>LIBERTY EXPRESS</strong>
+          <span>3 Checkpoints · $1,500</span>
+        </button>
+        <button class="phone-app-btn" data-mission="race" type="button">
+          <strong>FLYOVER TIME TRIAL</strong>
+          <span>Kalma Flyover Run · $2,000</span>
+        </button>
+        <button class="phone-app-btn" data-mission="escape" type="button">
+          <strong>LAHORE HEAT ESCAPE</strong>
+          <span>Lose Heat 2+ · $2,500</span>
+        </button>
+      </div>
+      <div class="phone-section">
+        <div class="phone-sec-title">CONTACTS & SERVICES</div>
+        <button class="phone-app-btn teal" id="btn-phone-mechanic" type="button">
+          <strong>USTAD MECHANIC</strong>
+          <span>Repair GT · $150</span>
+        </button>
+        <button class="phone-app-btn coral" id="btn-phone-bribe" type="button">
+          <strong>CLEAR HEAT</strong>
+          <span>Drop Wanted · $400</span>
+        </button>
+        <button class="phone-app-btn" id="btn-phone-summon" type="button">
+          <strong>VALET DELIVERY</strong>
+          <span>Summon GT & Drive</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile / Touch On-Screen Controls (auto-active on touch screens) -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div id="touch-pad" class="touch-pad">
+        <button data-key="KeyW" class="t-btn t-up" type="button">▲</button>
+        <button data-key="KeyA" class="t-btn t-left" type="button">◀</button>
+        <button data-key="KeyD" class="t-btn t-right" type="button">▶</button>
+        <button data-key="KeyS" class="t-btn t-down" type="button">▼</button>
+      </div>
+      <div class="touch-actions">
+        <button data-key="Space" class="t-act" type="button">DRIFT / JUMP</button>
+        <button id="t-btn-car" class="t-act coral" type="button">CAR</button>
+        <button id="t-btn-fire" class="t-act teal" type="button">FIRE</button>
       </div>
     </div>
   </div>
@@ -254,6 +323,57 @@
         <span><kbd>SPACE</kbd> Drift / Vault</span>
         <span><kbd>V</kbd> Weather</span>
         <span><kbd>C</kbd> Cutscene</span>
+      </div>
+    <!-- GTA-Style Smartphone Menu (Missions, Contacts, Quick Actions — Toggled with P) -->
+    <div id="phone-menu" class="vc-panel phone-menu hidden">
+      <div class="phone-notch">
+        <span>VICE OS // LAHORE</span>
+        <button id="btn-phone-close" type="button" class="drawer-close" aria-label="Close">×</button>
+      </div>
+      <div class="phone-section">
+        <div class="phone-sec-title">MISSIONS</div>
+        <button class="phone-app-btn" data-mission="delivery" type="button">
+          <strong>LIBERTY EXPRESS</strong>
+          <span>3 Checkpoints · $1,500</span>
+        </button>
+        <button class="phone-app-btn" data-mission="race" type="button">
+          <strong>FLYOVER TIME TRIAL</strong>
+          <span>Kalma Flyover Run · $2,000</span>
+        </button>
+        <button class="phone-app-btn" data-mission="escape" type="button">
+          <strong>LAHORE HEAT ESCAPE</strong>
+          <span>Lose Heat 2+ · $2,500</span>
+        </button>
+      </div>
+      <div class="phone-section">
+        <div class="phone-sec-title">CONTACTS & SERVICES</div>
+        <button class="phone-app-btn teal" id="btn-phone-mechanic" type="button">
+          <strong>USTAD MECHANIC</strong>
+          <span>Repair GT · $150</span>
+        </button>
+        <button class="phone-app-btn coral" id="btn-phone-bribe" type="button">
+          <strong>CLEAR HEAT</strong>
+          <span>Drop Wanted · $400</span>
+        </button>
+        <button class="phone-app-btn" id="btn-phone-summon" type="button">
+          <strong>VALET DELIVERY</strong>
+          <span>Summon GT & Drive</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile / Touch On-Screen Controls (auto-active on touch screens) -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div id="touch-pad" class="touch-pad">
+        <button data-key="KeyW" class="t-btn t-up" type="button">▲</button>
+        <button data-key="KeyA" class="t-btn t-left" type="button">◀</button>
+        <button data-key="KeyD" class="t-btn t-right" type="button">▶</button>
+        <button data-key="KeyS" class="t-btn t-down" type="button">▼</button>
+      </div>
+      <div class="touch-actions">
+        <button data-key="Space" class="t-act" type="button">DRIFT / JUMP</button>
+        <button id="t-btn-car" class="t-act coral" type="button">CAR</button>
+        <button id="t-btn-fire" class="t-act teal" type="button">FIRE</button>
       </div>
     </div>
   </div>

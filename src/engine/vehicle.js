@@ -280,8 +280,26 @@ export function createVehicleController(scene, world, particles) {
       wSpin.rotation.x += vFwd * dt * 2.5;
     }
 
-    // Animate steering wheel & subtle headlight glow cones
+    // Damage smoke (< 40% health) and engine fire/sparks (< 20% health)!
+    if (state.health < 40 && Math.random() < 0.35) {
+      const hoodX = state.pos.x + nFwd.x * 1.5;
+      const hoodZ = state.pos.z + nFwd.z * 1.5;
+      particles.emit({
+        x: hoodX, y: state.pos.y + 0.95, z: hoodZ,
+        count: 1, spread: 0.25, vy: 1.8, randV: 0.5, life: 0.75,
+        color: state.health < 20 ? [1.0, 0.42, 0.08] : [0.22, 0.22, 0.25],
+      });
+      if (state.health < 20 && Math.random() < 0.3) {
+        particles.emitSparks(hoodX, state.pos.y + 0.95, hoodZ, 3);
+      }
+    }
+
+    // Windshield wipers sweep in rain/puddles + animated driver arms!
+    const wiperSweep = world.wetness > 0.72 ? Math.sin(performance.now() * 0.008) * 0.55 : 0;
+    car.wiperL.rotation.z = wiperSweep;
+    car.wiperR.rotation.z = wiperSweep;
     car.steeringWheel.rotation.z = state.steerAngle * 2.2;
+    car.driverArms.rotation.z = state.steerAngle * 1.1;
     const brakingVis = brake > 0.1 || handbrake;
     car.tailMat.emissiveIntensity = brakingVis ? 4.2 : 1.5;
     car.headMat.emissiveIntensity = world.wetness > 0.35 ? 3.2 : 1.9;
@@ -312,7 +330,7 @@ export function createVehicleController(scene, world, particles) {
       if (localR > 0) state.damage.right = Math.min(1, state.damage.right + amt);
       else state.damage.left = Math.min(1, state.damage.left + amt);
     }
-    state.health = Math.max(20, state.health - Math.round(impactSpeed * 0.7));
+    state.health = Math.max(0, state.health - Math.round(impactSpeed * 0.7));
     state.hitShake = Math.min(1, impactSpeed * 0.045);
     particles.emitSparks(state.pos.x - nx * 1.4, state.pos.y + 0.65, state.pos.z - nz * 1.4, Math.min(20, Math.round(impactSpeed * 1.3)));
     onEvent?.('collision', impactSpeed);
@@ -502,7 +520,22 @@ function buildSportsCoupe() {
   const drvShades = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.06), new THREE.MeshStandardMaterial({ color: 0xff7b72, metalness: 0.8, roughness: 0.15 }));
   drvShades.position.set(0, 0.40, 0.11);
   seatedDriver.add(drvShades);
+  const driverArms = new THREE.Group();
+  driverArms.position.set(0, 0.16, 0.14);
+  [-0.18, 0.18].forEach((ax) => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.34), new THREE.MeshStandardMaterial({ color: 0x161b24 }));
+    arm.position.set(ax, 0, 0.15);
+    driverArms.add(arm);
+  });
+  seatedDriver.add(driverArms);
   chassis.add(seatedDriver);
+
+  const wiperL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.025, 0.03), carbonMat);
+  wiperL.position.set(-0.32, 0.94, 0.66);
+  chassis.add(wiperL);
+  const wiperR = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.025, 0.03), carbonMat);
+  wiperR.position.set(0.32, 0.94, 0.66);
+  chassis.add(wiperR);
 
   // 4. Aero Kit: Carbon Front Splitter, Side Skirts, Rear Diffuser, GT Wing, Wing Mirrors, Quad Exhaust
   const frontSplitter = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.08, 0.38), carbonMat);
@@ -623,6 +656,7 @@ function buildSportsCoupe() {
     root, chassis, wheelGroups, wheelSpins,
     frontSplitter, rearDiffuser, leftSkirt, rightSkirt,
     headMat, tailMat, headGlowMat, seatedDriver, steeringWheel,
+    driverArms, wiperL, wiperR,
   };
 }
 

@@ -13,19 +13,20 @@ export function createTrafficManager(scene, world) {
   const cars = [];
   const palette = [0xff4d6d, 0x00c9b7, 0xff9f1c, 0x4ea8de, 0xffd166, 0x8338ec, 0xef476f, 0x06d6a0];
   const bodyTypes = [
-    { len: 4.3, w: 1.9, h: 0.72, cabH: 0.56, cabL: 2.1 }, // coupe
-    { len: 4.6, w: 1.96, h: 0.78, cabH: 0.62, cabL: 2.6 }, // sedan
-    { len: 4.9, w: 2.05, h: 0.92, cabH: 0.72, cabL: 3.1 }, // coastal cruiser
+    { type: 'muscle', len: 4.4, w: 1.94, h: 0.72, cabH: 0.54, cabL: 2.0 },
+    { type: 'sedan', len: 4.6, w: 1.96, h: 0.78, cabH: 0.62, cabL: 2.5 },
+    { type: 'suv', len: 4.9, w: 2.08, h: 0.96, cabH: 0.74, cabL: 3.1 },
+    { type: 'rickshaw', len: 2.6, w: 1.38, h: 0.76, cabH: 0.98, cabL: 1.85 },
   ];
 
-  // Spawn 11 diverse AI cars distributed across lanes
-  const spawnCount = 11;
+  // Spawn 14 diverse AI vehicles including Lahore Auto-Rickshaws
+  const spawnCount = 14;
   for (let i = 0; i < spawnCount; i++) {
     const laneIdx = i % lanes.length;
     const lane = lanes[laneIdx];
-    const progress = ((i * 0.27) + 0.08) % 0.95;
-    const color = palette[i % palette.length];
+    const progress = ((i * 0.21) + 0.05) % 0.96;
     const spec = bodyTypes[i % bodyTypes.length];
+    const color = spec.type === 'rickshaw' ? 0x16a34a : palette[i % palette.length];
     const mesh = buildTrafficCarMesh(color, spec);
     scene.add(mesh.group);
 
@@ -49,7 +50,7 @@ export function createTrafficManager(scene, world) {
     });
   }
 
-  function update(dt, playerPos, playerVehiclePos, playerSpeed = 0) {
+  function update(dt, playerPos, playerVehiclePos, playerSpeed = 0, frustum = null) {
     const wetBoost = world.wetness > 0.45 ? 1.4 : 0.4;
 
     // Release expired intersection reservations
@@ -169,17 +170,18 @@ export function createTrafficManager(scene, world) {
       car.pos.y = surf.y;
       car.heading = Math.atan2(nextTan.x, nextTan.z);
 
-      // Update mesh transform & lights
+      // Update mesh transform & lights (frustum-culled for wheel/emissive updates!)
       car.mesh.group.position.copy(car.pos);
       car.mesh.group.rotation.y = car.heading;
-      car.mesh.brakeMat.emissiveIntensity = car.braking ? 2.8 : 0.65;
-      car.mesh.headMat.emissiveIntensity = wetBoost;
+      if (!frustum || frustum.containsPoint(car.pos)) {
+        car.mesh.brakeMat.emissiveIntensity = car.braking ? 2.8 : 0.65;
+        car.mesh.headMat.emissiveIntensity = wetBoost;
 
-      // Spin wheels
-      const wheelSpin = car.speed * dt * 2.6;
-      car.mesh.wheels.forEach((w) => {
-        w.rotation.x += wheelSpin;
-      });
+        const wheelSpin = car.speed * dt * 2.6;
+        car.mesh.wheels.forEach((w) => {
+          w.rotation.x += wheelSpin;
+        });
+      }
     }
   }
 
@@ -259,6 +261,45 @@ function buildLanePaths() {
 
 function buildTrafficCarMesh(color, spec) {
   const group = new THREE.Group();
+  if (spec.type === 'rickshaw') {
+    const greenMat = new THREE.MeshPhysicalMaterial({ color: 0x16a34a, roughness: 0.25, metalness: 0.4, clearcoat: 0.8 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.85 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xfff8e6, emissive: 0xffd99c, emissiveIntensity: 1.6 });
+    const brakeMat = new THREE.MeshStandardMaterial({ color: 0xff3b47, emissive: 0xff2235, emissiveIntensity: 1.2 });
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.56, 2.35), greenMat);
+    base.position.y = 0.52;
+    base.castShadow = true;
+    group.add(base);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.62, 0.65), yellowMat);
+    nose.position.set(0, 0.62, 1.05);
+    group.add(nose);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.88, 1.85), canopyMat);
+    canopy.position.set(0, 1.24, -0.18);
+    canopy.castShadow = true;
+    group.add(canopy);
+    const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 10), headMat);
+    hl.rotation.x = Math.PI / 2;
+    hl.position.set(0, 0.68, 1.38);
+    group.add(hl);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.06), brakeMat);
+    tl.position.set(0, 0.62, -1.18);
+    group.add(tl);
+
+    const wGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.18, 12);
+    wGeo.rotateZ(Math.PI / 2);
+    const wheels = [];
+    [[0, 0.95], [-0.66, -0.78], [0.66, -0.78]].forEach(([wx, wz]) => {
+      const w = new THREE.Mesh(wGeo, tireMat);
+      w.position.set(wx, 0.26, wz);
+      group.add(w);
+      wheels.push(w);
+    });
+    return { group, wheels, headMat, brakeMat };
+  }
+
   const paintMat = new THREE.MeshPhysicalMaterial({
     color,
     roughness: 0.16,
