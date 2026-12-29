@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Vice Lahore — Gulberg III Open-World Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Cinematic Cutscene Letterbox & High-Speed Edge Accents -->
+  <div id="letterbox-top" class="letterbox"></div>
+  <div id="letterbox-bottom" class="letterbox"></div>
+  <div id="speed-lines" class="speed-lines"></div>
+
+  <!-- Vice Lahore AAA HUD System (Zero Blur, Chamfered High-Contrast Panels) -->
+  <div id="hud-root" class="hud-root" data-mode="onfoot" data-cutscene="false" data-started="false">
+
+    <!-- TOP-CENTER: Heading Compass Tape & Active Waypoint Distance -->
+    <section class="hud-zone hud-top-center" data-widget="non-critical">
+      <div class="compass-bar">
+        <div class="compass-window">
+          <div id="compass-track" class="compass-track"></div>
+          <div id="compass-wp-pin" class="compass-wp-pin" title="Active Waypoint"></div>
+          <div class="compass-center-tick"></div>
+        </div>
+        <div class="compass-meta">
+          <span id="compass-bearing" class="compass-bearing">000° N</span>
+          <span class="compass-sep">·</span>
+          <span id="compass-wp-label" class="compass-wp-label">LIBERTY CHOWK</span>
+          <span id="compass-wp-dist" class="compass-wp-dist">98m</span>
+        </div>
+      </div>
+      <div id="toast-feed" class="toast-feed" aria-live="polite"></div>
+    </section>
+
+    <!-- TOP-LEFT: Zone / Time / Coordinates / Surface / Speed Sign -->
+    <section class="hud-zone hud-top-left" data-widget="critical">
+      <div class="vc-panel location-card">
+        <div class="loc-header">
+          <span class="speed-sign" id="hud-speed-limit" title="Speed Limit (MPH)">50</span>
+          <div class="loc-text">
+            <div class="loc-title-row">
+              <span class="live-dot"></span>
+              <span id="hud-zone-time" class="loc-title">MAIN BLVD GULBERG // 17:42</span>
+            </div>
+            <div class="loc-coords">31.5057°N · 74.3445°E · GULBERG III, LAHORE</div>
+          </div>
+        </div>
+        <div class="loc-chips">
+          <span id="hud-surface-chip" class="status-chip chip-neutral">WET ASPHALT</span>
+          <button id="btn-weather-chip" type="button" class="status-chip chip-teal chip-btn" title="Cycle Weather (V)">
+            <span id="hud-weather-chip">DAMP</span>
+            <kbd>V</kbd>
+          </button>
+          <button id="btn-cutscene-chip" type="button" class="status-chip chip-btn" title="Cinematic View (C)">
+            <span>CAM</span>
+            <kbd>C</kbd>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOP-RIGHT: Economy, Weapon Loadout, Angled Threat/Heat Pips -->
+    <section class="hud-zone hud-top-right" data-widget="non-critical">
+      <div class="vc-panel stats-card">
+        <div class="cash-row" id="hud-cash-row">
+          <span class="currency-prefix">$</span>
+          <span id="hud-cash" class="cash-value">12,450</span>
+        </div>
+        <button id="btn-weapon-swap" type="button" class="weapon-row" title="Switch Gear (Q)">
+          <svg class="weapon-icon" viewBox="0 0 28 16" fill="none" aria-hidden="true">
+            <path d="M2 5.5H20.5L22 4H26V7.5H22.5L21 9H13.5L12 14.5H7.5L9.2 9H2V5.5Z" fill="currentColor"/>
+            <rect x="4" y="3.8" width="13" height="1.5" rx="0.5" fill="#FF7B72"/>
+          </svg>
+          <span id="hud-weapon-name" class="weapon-name">VC-9MM</span>
+          <span class="ammo-readout"><strong id="hud-ammo-mag">12</strong><span class="ammo-sep">/</span><span id="hud-ammo-res">48</span></span>
+        </button>
+        <div id="hud-wanted" class="wanted-row" aria-label="Threat level">
+          <span class="wanted-label">HEAT</span>
+          <div class="wanted-pips">
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+          </div>
+        </div>
+      </div>
+      <!-- Quick Help Toggle -->
+      <button id="btn-help-toggle" type="button" class="mini-utility-btn" title="Controls Guide (H)">
+        <kbd>H</kbd> CONTROLS
+      </button>
+    </section>
+
+    <!-- BOTTOM-LEFT: Tactical Radar Minimap + Docked Segmented Vitals -->
+    <section class="hud-zone hud-bottom-left" data-widget="critical">
+      <div class="radar-shell">
+        <div class="corner-tick tl"></div>
+        <div class="corner-tick tr"></div>
+        <div class="corner-tick bl"></div>
+        <div class="corner-tick br"></div>
+        <canvas id="minimap-canvas" width="240" height="240"></canvas>
+        <div id="radar-north" class="radar-north">N</div>
+        <div class="radar-elev">
+          <span id="radar-elev-arrow">●</span>
+          <span id="radar-elev-val">0m</span>
+        </div>
+      </div>
+
+      <div class="vc-panel vitals-dock">
+        <div class="meter-row">
+          <span class="meter-label meter-lbl-hp">HP</span>
+          <div class="meter-track"><div id="bar-health" class="meter-fill fill-hp" style="width: 100%"></div></div>
+          <span id="val-health" class="meter-num">100</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label meter-lbl-ar">AR</span>
+          <div class="meter-track"><div id="bar-armor" class="meter-fill fill-ar" style="width: 82%"></div></div>
+          <span id="val-armor" class="meter-num">82</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label meter-lbl-st">ST</span>
+          <div class="meter-track"><div id="bar-stamina" class="meter-fill fill-st" style="width: 100%"></div></div>
+          <span id="val-stamina" class="meter-num">100</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- BOTTOM-RIGHT: Drift Multiplier, Radial SVG Tachometer Cluster, Action Dock, Radio -->
+    <section class="hud-zone hud-bottom-right" data-widget="non-critical">
+
+      <!-- Active Drift Score Pop -->
+      <div id="hud-drift-badge" class="drift-badge hidden">
+        <span class="drift-tag">DRIFT</span>
+        <span id="hud-drift-pts" class="drift-pts">+0</span>
+      </div>
+
+      <!-- On-Foot Locomotion State Pill -->
+      <div id="hud-fsm-pill" class="fsm-pill">
+        <span class="fsm-dot"></span>
+        <span id="hud-fsm-label">IDLE</span>
+      </div>
+
+      <!-- Vehicle Radial SVG Tachometer + Car Damage Wireframe -->
+      <div id="hud-speedo" class="vc-panel speedo-cluster hidden">
+        <!-- Mini Top-Down Car Damage Wireframe SVG -->
+        <div class="car-diag" title="Vehicle Integrity">
+          <svg viewBox="0 0 36 62" class="car-wire-svg" aria-hidden="true">
+            <rect x="6" y="10" width="24" height="42" rx="7" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
+            <rect id="wire-front" x="8" y="4" width="20" height="7" rx="3.5" fill="#3CE3CE"/>
+            <rect id="wire-rear" x="8" y="51" width="20" height="7" rx="3.5" fill="#3CE3CE"/>
+            <rect id="wire-left" x="2" y="15" width="5" height="32" rx="2" fill="#3CE3CE"/>
+            <rect id="wire-right" x="29" y="15" width="5" height="32" rx="2" fill="#3CE3CE"/>
+            <rect x="10" y="18" width="16" height="10" rx="2" fill="rgba(16,20,28,0.85)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+          </svg>
+          <div class="grip-meter">
+            <span class="grip-title">GRIP</span>
+            <span id="hud-grip-val" class="grip-pct">100%</span>
+          </div>
+        </div>
+
+        <!-- SVG Arc Tachometer & Digital Speed -->
+        <div class="tach-wrap">
+          <svg viewBox="0 0 124 88" class="tach-svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="rpmGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#3CE3CE"/>
+                <stop offset="62%" stop-color="#FFCA5C"/>
+                <stop offset="100%" stop-color="#FF5555"/>
+              </linearGradient>
+            </defs>
+            <!-- Background track arc -->
+            <path d="M 16 74 A 48 48 0 1 1 108 74" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="7" stroke-linecap="round"/>
+            <!-- Dynamic RPM fill arc -->
+            <path id="hud-rpm-arc" d="M 16 74 A 48 48 0 1 1 108 74" fill="none" stroke="url(#rpmGrad)" stroke-width="7" stroke-linecap="round" stroke-dasharray="200" stroke-dashoffset="175"/>
+          </svg>
+          <div class="tach-center">
+            <span id="hud-speed-val" class="speedo-val">0</span>
+            <div class="speedo-sub">
+              <span class="speedo-unit">MPH</span>
+              <span id="hud-gear" class="speedo-gear">N</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Context-Sensitive Clickable Action Dock -->
+      <div id="hud-prompts" class="prompt-stack"></div>
+
+      <!-- Interactive Radio Deck -->
+      <button id="btn-radio-cycle" type="button" class="vc-panel radio-card" title="Switch Radio Station (M)">
+        <div class="eq-bars" id="hud-eq" data-playing="false">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="radio-text">
+          <span id="hud-radio-station" class="radio-station">VICE FM</span>
+          <span id="hud-radio-track" class="radio-track">SUNSET WAVE</span>
+        </div>
+        <kbd class="radio-key">M</kbd>
+      </button>
+    </section>
+
+    <!-- Cutscene Hint -->
+    <div id="hud-cutscene-hint" class="cutscene-hint hidden">
+      CINEMATIC CAMERA · PRESS <kbd>C</kbd> TO SHOW HUD
+    </div>
+
+    <!-- Compact Controls Drawer (Toggled with H) -->
+    <div id="controls-drawer" class="vc-panel controls-drawer hidden">
+      <div class="drawer-head">
+        <span>CONTROLS // GULBERG III</span>
+        <button id="btn-help-close" type="button" class="drawer-close" aria-label="Close">×</button>
+      </div>
+      <div class="drawer-grid">
+        <div><kbd>WASD</kbd> Move / Steer</div>
+        <div><kbd>SHIFT</kbd> Sprint</div>
+        <div><kbd>Z</kbd> Strafe Mode</div>
+        <div><kbd>F</kbd> / <kbd>E</kbd> Enter / Exit Car</div>
+        <div><kbd>SPACE</kbd> Jump / Vault / Drift</div>
+        <div><kbd>V</kbd> Cycle Wetness</div>
+        <div><kbd>C</kbd> Cutscene Camera</div>
+        <div><kbd>M</kbd> Radio Station</div>
+        <div><kbd>R</kbd> Repair Car</div>
+        <div><kbd>Q</kbd> Switch Weapon</div>
+        <div><kbd>MOUSE</kbd> Drag to Look</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Editorial Minimalist Start Screen (70% Open Golden-Hour Skyline!) -->
+  <div id="start-overlay" class="start-overlay">
+    <div class="hero-block">
+      <div class="hero-chip">
+        <span class="live-dot"></span>
+        <span>31.5057°N · 74.3445°E — GULBERG III, LAHORE</span>
+      </div>
+      <h1 class="hero-title">VICE <span>LAHORE</span></h1>
+      <p class="hero-sub">Main Blvd Gulberg · Liberty Chowk · Kalma Flyover · Gaddafi Stadium · M.M. Alam Road</p>
+      <div class="hero-actions">
+        <button id="btn-drive-start" class="cta-primary" type="button">
+          <span class="cta-icon">▸</span> SIT IN CAR & DRIVE
+        </button>
+        <button id="btn-play" class="cta-secondary" type="button">
+          PLAY ON FOOT
+        </button>
+      </div>
+      <div class="hero-strip">
+        <span><kbd>WASD</kbd> Move & Drive</span>
+        <span><kbd>F</kbd> Enter / Exit Car</span>
+        <span><kbd>SPACE</kbd> Drift / Vault</span>
+        <span><kbd>V</kbd> Weather</span>
+        <span><kbd>C</kbd> Cutscene</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

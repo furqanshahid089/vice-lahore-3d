@@ -1,0 +1,1143 @@
+/* ==========================================================================
+   VICE LAHORE — Senior UI/UX Design System
+   Zero Blur | Sharp Chamfered Obsidian Panels | High-Contrast Sunset Accents
+   Surface: #10141C @ 0.90 | Coral: #FF7B72 | Teal: #3CE3CE | Gold: #FFCA5C
+   Display: Rajdhani 700 | UI: Inter 500/600
+   ========================================================================== */
+
+:root {
+  --bg-obsidian: rgba(16, 20, 28, 0.90);
+  --bg-obsidian-deep: rgba(12, 15, 22, 0.95);
+  --border-subtle: rgba(255, 255, 255, 0.14);
+  --border-accent: rgba(255, 123, 114, 0.42);
+  --coral: #FF7B72;
+  --coral-hot: #FF595E;
+  --teal: #1FB5A3;
+  --teal-bright: #3CE3CE;
+  --gold: #FFCA5C;
+  --text: #FFFFFF;
+  --text-dim: rgba(235, 241, 252, 0.80);
+  --text-muted: rgba(205, 214, 232, 0.65);
+
+  --font-display: 'Rajdhani', system-ui, sans-serif;
+  --font-ui: 'Inter', system-ui, sans-serif;
+
+  --pad: clamp(14px, 1.7vw, 30px);
+  --chamfer: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  --chamfer-sm: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #10141C;
+  color: var(--text);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#game-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: crosshair;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ---------- Core Panel Primitive (ZERO Blur, Razor-Sharp Edges) ---------- */
+.vc-panel {
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-subtle);
+  clip-path: var(--chamfer);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+/* ---------- HUD Layout & Cutscene Behavior ---------- */
+.hud-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  transition: opacity 0.35s ease;
+}
+
+.hud-root[data-started="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-zone {
+  position: absolute;
+  transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hud-root[data-cutscene="true"] .hud-zone[data-widget="non-critical"],
+.hud-root[data-cutscene="true"] .hud-bottom-left {
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none !important;
+}
+.hud-root[data-cutscene="true"] .hud-top-left {
+  opacity: 0.72;
+}
+
+/* ---------- TOP-CENTER: Heading Compass Tape ---------- */
+.hud-top-center {
+  top: var(--pad);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.compass-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: clamp(240px, 26vw, 360px);
+}
+
+.compass-window {
+  position: relative;
+  width: 100%;
+  height: 26px;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent 0%, rgba(16, 20, 28, 0.86) 14%, rgba(16, 20, 28, 0.86) 86%, transparent 100%);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.2);
+}
+
+.compass-track {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  will-change: transform;
+}
+
+.compass-tick {
+  width: 44px;
+  flex-shrink: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.compass-tick.cardinal {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.compass-tick.north {
+  color: var(--coral);
+}
+
+.compass-center-tick {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 2px;
+  height: 7px;
+  background: var(--coral);
+}
+
+.compass-wp-pin {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  background: var(--coral);
+  transform: translateX(-50%) rotate(45deg);
+  box-shadow: 0 0 8px var(--coral);
+}
+
+.compass-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  background: rgba(16, 20, 28, 0.84);
+  clip-path: var(--chamfer-sm);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.compass-bearing { color: var(--text); }
+.compass-sep { color: var(--text-muted); }
+.compass-wp-label { color: var(--coral); }
+.compass-wp-dist { color: var(--teal-bright); font-variant-numeric: tabular-nums; }
+
+/* Toast Feed beneath compass */
+.toast-feed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.toast {
+  padding: 5px 14px;
+  background: var(--bg-obsidian-deep);
+  border-left: 3px solid var(--coral);
+  clip-path: var(--chamfer-sm);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.09em;
+  color: var(--text);
+  animation: toastIn 0.2s ease-out, toastOut 0.3s 2.2s ease-in forwards;
+}
+
+.toast.teal {
+  border-left-color: var(--teal-bright);
+  color: #D6FFF9;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes toastOut {
+  from { opacity: 1; }
+  to { opacity: 0; transform: translateY(-6px); }
+}
+
+/* ---------- TOP-LEFT: Location, Speed Sign & Env Strip ---------- */
+.hud-top-left {
+  top: var(--pad);
+  left: var(--pad);
+}
+
+.location-card {
+  padding: 10px 14px;
+  border-left: 3px solid var(--coral);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 242px;
+}
+
+.loc-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.speed-sign {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 36px;
+  border-radius: 5px;
+  background: #FFFFFF;
+  color: #10141C;
+  border: 2.5px solid #10141C;
+  outline: 1.5px solid var(--text);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.loc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.loc-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--coral);
+  flex-shrink: 0;
+}
+
+.loc-title {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.loc-coords {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 9.5px;
+  letter-spacing: 0.09em;
+  color: var(--coral);
+}
+
+.loc-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-dim);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.chip-teal {
+  background: rgba(31, 181, 163, 0.24);
+  color: #B4FFF5;
+  border-color: rgba(60, 227, 206, 0.55);
+}
+
+.chip-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chip-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: var(--coral);
+}
+
+/* ---------- TOP-RIGHT: Cash, Weapon Loadout, Angled Heat Pips ---------- */
+.hud-top-right {
+  top: var(--pad);
+  right: var(--pad);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.stats-card {
+  padding: 10px 14px;
+  border-right: 3px solid var(--teal-bright);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 196px;
+}
+
+.cash-row {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  line-height: 1;
+  transition: transform 0.18s ease;
+}
+
+.cash-row.pop {
+  transform: scale(1.1);
+}
+
+.currency-prefix {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 19px;
+  color: var(--teal-bright);
+}
+
+.cash-value {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(24px, 2vw, 32px);
+  letter-spacing: 0.03em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.weapon-row {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.weapon-row:hover {
+  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.weapon-icon {
+  width: 26px;
+  height: 15px;
+  color: var(--text);
+}
+
+.weapon-name {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.ammo-readout {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ammo-sep { color: var(--coral); margin: 0 2px; }
+
+.wanted-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wanted-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.wanted-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.pip {
+  width: 14px;
+  height: 6px;
+  transform: skewX(-20deg);
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pip.active {
+  background: var(--coral);
+  box-shadow: 0 0 8px var(--coral);
+  animation: pipPulse 0.9s ease-in-out infinite alternate;
+}
+
+.pip.active:nth-child(4), .pip.active:nth-child(5) {
+  background: var(--coral-hot);
+}
+
+@keyframes pipPulse {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+.mini-utility-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-subtle);
+  clip-path: var(--chamfer-sm);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.mini-utility-btn:hover {
+  border-color: var(--teal-bright);
+  color: var(--text);
+}
+
+/* ---------- BOTTOM-LEFT: Tactical Radar Minimap + Segmented Vitals ---------- */
+.hud-bottom-left {
+  bottom: var(--pad);
+  left: var(--pad);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: clamp(190px, 15.5vw, 242px);
+}
+
+.radar-shell {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #101620;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  clip-path: var(--chamfer);
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+}
+
+#minimap-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Crisp corner reticle ticks */
+.corner-tick {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: var(--coral);
+  border-style: solid;
+  pointer-events: none;
+}
+.corner-tick.tl { top: 6px; left: 6px; border-width: 2px 0 0 2px; }
+.corner-tick.tr { top: 6px; right: 6px; border-width: 2px 2px 0 0; }
+.corner-tick.bl { bottom: 6px; left: 6px; border-width: 0 0 2px 2px; }
+.corner-tick.br { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
+
+.radar-north {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--coral);
+  background: var(--bg-obsidian-deep);
+  padding: 0 6px;
+  border: 1px solid rgba(255, 123, 114, 0.5);
+}
+
+.radar-elev {
+  position: absolute;
+  bottom: 7px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--teal-bright);
+  background: var(--bg-obsidian-deep);
+  padding: 1px 6px;
+  border: 1px solid rgba(60, 227, 206, 0.45);
+}
+
+#radar-elev-arrow { font-size: 9px; }
+
+.vitals-dock {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-left: 3px solid var(--teal-bright);
+}
+
+.meter-row {
+  display: grid;
+  grid-template-columns: 20px 1fr 24px;
+  align-items: center;
+  gap: 7px;
+}
+
+.meter-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.meter-lbl-hp { color: var(--teal-bright); }
+.meter-lbl-ar { color: var(--coral); }
+.meter-lbl-st { color: var(--gold); }
+
+.meter-track {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  transform: skewX(-16deg);
+}
+
+.meter-fill {
+  height: 100%;
+  transition: width 0.12s linear;
+}
+
+.fill-hp { background: linear-gradient(90deg, #169889, var(--teal-bright)); }
+.fill-ar { background: linear-gradient(90deg, #E25B54, var(--coral)); }
+.fill-st { background: linear-gradient(90deg, #E9A63B, var(--gold)); }
+
+.meter-num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  text-align: right;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- BOTTOM-RIGHT: Tachometer Cluster, Action Dock & Radio ---------- */
+.hud-bottom-right {
+  bottom: var(--pad);
+  right: var(--pad);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.drift-badge {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 14px;
+  background: rgba(255, 123, 114, 0.22);
+  border: 1.5px solid var(--coral);
+  clip-path: var(--chamfer-sm);
+}
+
+.drift-tag {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+}
+
+.drift-pts {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 22px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On-foot state pill */
+.fsm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-subtle);
+  clip-path: var(--chamfer-sm);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--teal-bright);
+}
+
+.hud-root[data-mode="vehicle"] .fsm-pill {
+  display: none;
+}
+
+.fsm-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--teal-bright);
+}
+
+/* Radial SVG Tachometer + Car Damage Wireframe Cluster */
+.speedo-cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 8px 12px;
+  border-right: 3px solid var(--coral);
+}
+
+.car-diag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.car-wire-svg {
+  width: 30px;
+  height: 52px;
+}
+
+.grip-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.grip-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+
+.grip-pct {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--teal-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.tach-wrap {
+  position: relative;
+  width: 124px;
+  height: 86px;
+}
+
+.tach-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.tach-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 4px;
+}
+
+.speedo-val {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 40px;
+  line-height: 0.86;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.speedo-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.speedo-unit {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+
+.speedo-gear {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  color: #10141C;
+  background: var(--coral);
+  padding: 2px 6px;
+  border-radius: 2px;
+}
+
+/* Action Dock Prompts */
+.prompt-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.prompt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  background: var(--bg-obsidian);
+  border: 1.5px solid var(--border-subtle);
+  clip-path: var(--chamfer-sm);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.09em;
+  color: var(--text);
+}
+
+.prompt-pill.highlight {
+  border-color: var(--coral);
+  background: rgba(24, 18, 22, 0.94);
+}
+
+button.prompt-pill {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+button.prompt-pill:hover {
+  transform: translateX(-2px);
+  border-color: var(--gold);
+  background: rgba(34, 24, 28, 0.98);
+}
+
+.prompt-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  background: var(--text);
+  color: #10141C;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.prompt-pill.highlight .prompt-glyph {
+  background: var(--coral);
+}
+
+.prompt-glyph.pad {
+  border-radius: 99px;
+  background: var(--teal-bright);
+}
+
+/* Interactive Radio Deck */
+.radio-card {
+  pointer-events: auto;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  min-width: 208px;
+  border-left: 3px solid var(--gold);
+  transition: border-color 0.15s ease;
+}
+
+.radio-card:hover {
+  border-color: var(--coral);
+}
+
+.eq-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 16px;
+}
+
+.eq-bars span {
+  width: 3px;
+  height: 4px;
+  background: var(--coral);
+}
+
+.eq-bars[data-playing="true"] span:nth-child(1) { animation: eq 0.6s ease-in-out infinite alternate; }
+.eq-bars[data-playing="true"] span:nth-child(2) { animation: eq 0.42s 0.12s ease-in-out infinite alternate; }
+.eq-bars[data-playing="true"] span:nth-child(3) { animation: eq 0.68s 0.04s ease-in-out infinite alternate; }
+.eq-bars[data-playing="true"] span:nth-child(4) { animation: eq 0.48s 0.2s ease-in-out infinite alternate; }
+
+@keyframes eq {
+  from { height: 4px; background: var(--teal-bright); }
+  to { height: 15px; background: var(--coral); }
+}
+
+.radio-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  flex: 1;
+}
+
+.radio-station {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.09em;
+  color: var(--text);
+}
+
+.radio-track {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  color: var(--text-muted);
+}
+
+.radio-key {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* ---------- Controls Drawer ---------- */
+.controls-drawer {
+  position: fixed;
+  top: 50%;
+  right: var(--pad);
+  transform: translateY(-50%);
+  width: 244px;
+  padding: 14px;
+  border-right: 3px solid var(--teal-bright);
+  pointer-events: auto;
+  z-index: 20;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: var(--teal-bright);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 7px;
+  margin-bottom: 9px;
+}
+
+.drawer-close {
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text-dim);
+}
+.drawer-close:hover { color: var(--coral); }
+
+.drawer-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* ---------- Cutscene Letterbox & High-Speed Vignette ---------- */
+.letterbox {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #090C12;
+  z-index: 8;
+  transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+#letterbox-top { top: 0; }
+#letterbox-bottom { bottom: 0; }
+body.cutscene .letterbox { height: clamp(44px, 7.5vh, 84px); }
+
+.cutscene-hint {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--text);
+  z-index: 15;
+}
+
+.speed-lines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  border: 0 solid transparent;
+  box-shadow: inset 0 0 90px rgba(255, 123, 114, 0.25);
+  transition: opacity 0.25s ease;
+}
+
+/* ---------- Editorial Minimalist Start Screen (NO Blurry Box!) ---------- */
+.start-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: clamp(28px, 5vw, 72px);
+  background: linear-gradient(22deg, rgba(12, 16, 24, 0.76) 0%, rgba(12, 16, 24, 0.18) 46%, transparent 72%);
+  transition: opacity 0.4s ease;
+}
+
+.start-overlay.dismissed {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hero-block {
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hero-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 5px 12px;
+  background: var(--bg-obsidian-deep);
+  border-left: 3px solid var(--coral);
+  clip-path: var(--chamfer-sm);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--text);
+}
+
+.hero-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(56px, 7vw, 96px);
+  line-height: 0.86;
+  letter-spacing: 0.03em;
+  color: var(--text);
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+
+.hero-title span {
+  color: var(--coral);
+}
+
+.hero-sub {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.cta-primary, .cta-secondary {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 26px;
+  clip-path: var(--chamfer-sm);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.11em;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.cta-primary {
+  background: var(--coral);
+  color: #10141C;
+}
+.cta-primary:hover {
+  background: #FF948C;
+  transform: translateY(-2px);
+}
+
+.cta-secondary {
+  background: var(--bg-obsidian-deep);
+  color: var(--text);
+  border: 1.5px solid var(--teal-bright);
+}
+.cta-secondary:hover {
+  background: rgba(31, 181, 163, 0.28);
+  transform: translateY(-2px);
+}
+
+.hero-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 8px;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--text-dim);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+}
+
+.hero-strip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
