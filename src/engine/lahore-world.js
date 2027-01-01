@@ -260,7 +260,7 @@ export function createLahoreWorld(scene, data, renderer) {
     scene.add(group);
     return { group, owned, colliders, models, streetDetails, buildingGroup, centerX: x0 + TILE / 2, centerZ: z0 + TILE / 2 };
   }
-  let lastTile = '';
+  let lastTile = '', pendingTiles = [];
   let colliderCells = new Map();
   const colliderCellSize = 32;
   world.getCollidersNear = (x, z, radius = 2) => {
@@ -272,18 +272,36 @@ export function createLahoreWorld(scene, data, renderer) {
   };
   function stream(focus) {
     const tx = Math.floor(focus.x / TILE), tz = Math.floor(focus.z / TILE), current = tileKey(tx, tz);
-    if (current === lastTile) return;
-    lastTile = current;
-    const keep = new Set();
-    for (let x = tx - 2; x <= tx + 2; x++) for (let z = tz - 2; z <= tz + 2; z++) {
-      const k = tileKey(x, z); keep.add(k);
-      if (!tiles.has(k)) tiles.set(k, makeTile(x, z));
+    let changed = false;
+    if (current !== lastTile) {
+      lastTile = current;
+      const keep = new Set();
+      pendingTiles = [];
+      for (let x = tx - 2; x <= tx + 2; x++) for (let z = tz - 2; z <= tz + 2; z++) {
+        const k = tileKey(x, z); keep.add(k);
+        if (!tiles.has(k)) pendingTiles.push({ x, z, k });
+      }
+      pendingTiles.sort((a, b) =>
+        Math.hypot(a.x * TILE + TILE / 2 - focus.x, a.z * TILE + TILE / 2 - focus.z) -
+        Math.hypot(b.x * TILE + TILE / 2 - focus.x, b.z * TILE + TILE / 2 - focus.z));
+      // The occupied tile must exist before physics runs, including after fast travel.
+      const here = pendingTiles.findIndex(t => t.k === current);
+      if (here >= 0) {
+        const [t] = pendingTiles.splice(here, 1);
+        tiles.set(t.k, makeTile(t.x, t.z)); changed = true;
+      }
+      for (const [k, tile] of tiles) if (!keep.has(k)) {
+        scene.remove(tile.group); tile.owned.forEach(g => g.dispose()); tile.models.forEach(m => m.dispose());
+        tile.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+        tiles.delete(k); changed = true;
+      }
     }
-    for (const [k, tile] of tiles) if (!keep.has(k)) {
-      scene.remove(tile.group); tile.owned.forEach(g => g.dispose()); tile.models.forEach(m => m.dispose());
-      tile.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
-      tiles.delete(k);
+    // Spread neighbouring tile generation across frames to avoid large stalls.
+    if (pendingTiles.length) {
+      const t = pendingTiles.shift();
+      tiles.set(t.k, makeTile(t.x, t.z)); changed = true;
     }
+    if (!changed) return;
     world.colliders = [...tiles.values()].flatMap(t => t.colliders);
     colliderCells = new Map();
     for (const box of world.colliders) {
@@ -298,8 +316,10 @@ export function createLahoreWorld(scene, data, renderer) {
   world.getSurfaceAt = (x, z, y = 0) => {
     let road = false, height = 0, surface = null, best = Infinity;
     for (const s of map.nearby(x, z, 24)) {
-      const d = segmentDistance(x, z, s), h = map.heightAt(s, x, z);
-      if (d <= s.width / 2 && Math.abs(y - h) < 1.8 && Math.abs(y - h) < best) {
+      const d = segmentDistance(x, z, s);
+      if (d > s.width / 2) continue;
+      const h = map.heightAt(s, x, z);
+      if (Math.abs(y - h) < 1.8 && Math.abs(y - h) < best) {
         road = true; height = h; surface = s; best = Math.abs(y - h);
       }
     }
@@ -338,6 +358,7 @@ export function createLahoreWorld(scene, data, renderer) {
     stream(focus);
     world.cityElapsed = elapsed;
     const dn = dayNight.update(world.timeOfDay);
+    world.nightFactor = dn.night;
     facades.updateNight(dn.night);
     buildingDetails.updateNight(dn.night);
     details.updateNight(dn.night, world.wetness);

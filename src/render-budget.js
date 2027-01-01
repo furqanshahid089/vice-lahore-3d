@@ -4,7 +4,8 @@ export function createRenderBudget() {
   return {
     reset(max) { maximum = ratio = max; seconds = frames = goodWindows = 0; },
     sample(frameSeconds) {
-      if (!Number.isFinite(frameSeconds) || frameSeconds <= 0 || frameSeconds > 0.25) return null;
+      if (!Number.isFinite(frameSeconds) || frameSeconds <= 0) return null;
+      if (frameSeconds > 1) { seconds = frames = goodWindows = 0; return null; }
       seconds += frameSeconds; frames++;
       if (seconds < 2.5) return null;
       const fps = frames / seconds;

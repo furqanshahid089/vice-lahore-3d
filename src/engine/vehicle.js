@@ -6,6 +6,8 @@ import { buildCityTrafficVehicle } from './city-vehicles.js';
 import { createContactMaterial } from './visual-surfaces.js';
 import { addVehicleDetails } from './vehicle-details.js';
 import { vehicleBoxContact } from './vehicle-collision.js';
+import { footprintContact } from './traffic-motion.js';
+import { createHeadlightProjection } from './headlight-projection.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -47,17 +49,18 @@ export function createVehicleController(scene, world, particles) {
     const preview = car.root.clone(true);
     for (const [i, part] of preview.children.entries()) {
       if (i < gtParts.length) part.visible = true;
-      else if (part.isGroup) part.visible = false;
+      else part.visible = false;
       if (part.isLight) part.intensity = 0;
     }
     return preview;
   }
   scene.add(car.root);
-  const roadLight = new THREE.SpotLight(0xffe6bd, 0, 48, Math.PI / 6, 0.65, 1.5);
+  const lightRig = new THREE.Group();
+  const roadLight = new THREE.SpotLight(0xffe6bd, 0, 42, 0.29, 0.65, 2);
   const lightTarget = new THREE.Object3D();
-  roadLight.position.set(0, 0.72, 2.3);
-  lightTarget.position.set(0, 0.05, 26);
-  car.root.add(roadLight, lightTarget); roadLight.target = lightTarget;
+  lightRig.add(roadLight, lightTarget); car.root.add(lightRig); roadLight.target = lightTarget;
+  const projectedBeam = createHeadlightProjection(car.root, 2.3);
+  let headlightsOn = false;
 
   const state = {
     mesh: car.root,
@@ -100,10 +103,19 @@ export function createVehicleController(scene, world, particles) {
     { x: -1.02, z: -1.42, front: false }, // RL
     { x: 1.02, z: -1.42, front: false },  // RR
   ];
+  const surfaceCache = new Map();
+  let cachedWet = null;
+  function surfaceAt(x, z, y) {
+    const wet = world.wetness > 0.48;
+    if (cachedWet !== wet || surfaceCache.size > 96) { surfaceCache.clear(); cachedWet = wet; }
+    const key = Math.round(x * 10) + ',' + Math.round(z * 10) + ',' + Math.round(y * 10);
+    if (!surfaceCache.has(key)) surfaceCache.set(key, world.getSurfaceAt(x, z, y));
+    return surfaceCache.get(key);
+  }
 
   function update(dt, input, active, traffic, onEvent) {
     // Substeps keep high-speed motion and suspension stable.
-    const steps = Math.max(1, Math.ceil(dt / Math.min(1 / 90, 0.65 / Math.max(1, state.speed))));
+    const steps = Math.max(1, Math.ceil(dt / Math.min(1 / 60, 1 / Math.max(1, state.speed))));
     for (let step = 0; step < steps; step++) updateStep(dt / steps, input, active, traffic, onEvent);
   }
 
@@ -135,7 +147,7 @@ export function createVehicleController(scene, world, particles) {
       const wl = wheelLocal[i];
       const wx = state.pos.x + right.x * wl.x + fwd.x * wl.z;
       const wz = state.pos.z + right.z * wl.x + fwd.z * wl.z;
-      const hit = world.getSurfaceAt(wx, wz, state.pos.y);
+      const hit = surfaceAt(wx, wz, state.pos.y);
       cornerHits.push({ wx, wz, hit });
       avgY += hit.y;
       avgNormal.add(hit.normal);
@@ -145,7 +157,7 @@ export function createVehicleController(scene, world, particles) {
     avgNormal.normalize();
     avgGrip /= 4;
 
-    const centerSurf = world.getSurfaceAt(state.pos.x, state.pos.z, state.pos.y);
+    const centerSurf = surfaceAt(state.pos.x, state.pos.z, state.pos.y);
     state.surfaceType = centerSurf.surfaceType;
     state.gripMultiplier = avgGrip;
 
@@ -223,30 +235,26 @@ export function createVehicleController(scene, world, particles) {
       }
     }
 
-    // AI traffic collisions
+    // Ignore unspawned traffic and resolve oriented body footprints.
     if (traffic) {
       for (const other of traffic.cars) {
-        let dx = state.pos.x - other.pos.x;
-        let dz = state.pos.z - other.pos.z;
-        if (other.type === 'bus') {
-          const fx = Math.sin(other.heading), fz = Math.cos(other.heading);
-          const along = THREE.MathUtils.clamp(dx * fx + dz * fz, -other.halfLen + other.halfW, other.halfLen - other.halfW);
-          dx -= fx * along;
-          dz -= fz * along;
-        }
-        const dist = Math.hypot(dx, dz);
-        if (dist < 3.05 && dist > 0.01 && Math.abs(state.pos.y - other.pos.y) < 1.8) {
-          const nx = dx / dist;
-          const nz = dz / dist;
-          const overlap = 3.05 - dist;
-          state.pos.x += nx * overlap * 0.65;
-          state.pos.z += nz * overlap * 0.65;
+        if (other.from === -1 || Math.abs(state.pos.y - other.pos.y) >= 2) continue;
+        if (Math.hypot(state.pos.x - other.pos.x, state.pos.z - other.pos.z) > halfLength + other.halfLen + 2) continue;
+        const contact = footprintContact(
+          { x: state.pos.x, z: state.pos.z, heading: state.heading, halfLen: halfLength, halfW: halfWidth },
+          { x: other.pos.x, z: other.pos.z, heading: other.heading, halfLen: other.halfLen, halfW: other.halfW });
+        if (!contact) continue;
+        const { nx, nz, depth } = contact;
+        state.pos.x += nx * (depth + 0.003);
+        state.pos.z += nz * (depth + 0.003);
+        const otherVx = Math.sin(other.heading) * other.speed;
+        const otherVz = Math.cos(other.heading) * other.speed;
+        const closing = (state.vel.x - otherVx) * nx + (state.vel.z - otherVz) * nz;
+        if (closing < 0) {
           traffic.applyBump(other, -nx * 4.5, -nz * 4.5);
-          const relSpd = state.vel.length();
-          if (relSpd > 3.5) {
-            registerCollision(nx, nz, relSpd * 0.85, onEvent);
-            state.vel.multiplyScalar(0.62);
-          }
+          if (closing < -3.5) registerCollision(nx, nz, -closing, onEvent);
+          state.vel.x -= 1.05 * closing * nx;
+          state.vel.z -= 1.05 * closing * nz;
         }
       }
     }
@@ -328,12 +336,21 @@ export function createVehicleController(scene, world, particles) {
     // Sync transforms
     car.root.position.copy(state.pos);
     car.root.rotation.set(0, state.heading, 0);
-    const dark = world.timeOfDay >= 19 || world.timeOfDay < 7;
-    roadLight.intensity = active && (dark || world.wetness > 0.8) ? 85 : 0;
+    const dark = headlightsOn;
 
     const slopePitch = Math.atan2(avgNormal.z * nFwd.z + avgNormal.x * nFwd.x, avgNormal.y);
     car.chassis.rotation.x = state.pitch + slopePitch * 0.85;
     car.chassis.rotation.z = state.roll;
+    const lampZ = model.id === 'gt' ? 2.26 : model.id === 'van' ? 2.3 : model.spec.len / 2 + 0.12;
+    const lampY = model.id === 'gt' ? 0.62 : model.id === 'van' ? 0.95 : 0.74;
+    lightRig.rotation.set(state.pitch + slopePitch * 0.85, 0, state.roll);
+    roadLight.position.set(0, lampY, lampZ);
+    lightTarget.position.set(0, 0.03, lampZ + 19);
+    roadLight.intensity = dark ? 420 : 0;
+    projectedBeam.visible = dark;
+    projectedBeam.position.z = lampZ + 9;
+    projectedBeam.position.y = 0.045 - Math.sin(slopePitch) * (lampZ + 9);
+    projectedBeam.rotation.x = slopePitch;
     for (const visual of alternatives.values()) {
       visual.group.rotation.x = state.pitch + slopePitch * 0.85;
       visual.group.rotation.z = state.roll;
@@ -426,6 +443,7 @@ export function createVehicleController(scene, world, particles) {
   }
 
   function setHeadlights(on) {
+    headlightsOn = on;
     car.headMat.emissiveIntensity  = on ? 3.8 : (world.wetness > 0.35 ? 3.2 : 1.9);
     car.headGlowMat.opacity        = on ? 0.42 : (world.wetness > 0.35 ? 0.28 : 0.12);
   }
@@ -519,7 +537,7 @@ function buildSportsCoupe() {
   const headGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 8.5), headGlowMat);
   headGlow.rotation.x = -Math.PI / 2;
   headGlow.position.set(0, 0.035, 6.2);
-  root.add(headGlow);
+  // The shared aligned road projection is added by the controller.
 
   // 1. Sculpted Aerodynamic Lower Body via ExtrudeGeometry (side profile extruded along X)
   const bodyShape = new THREE.Shape();

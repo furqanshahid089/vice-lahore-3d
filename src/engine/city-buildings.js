@@ -38,6 +38,13 @@ export function createBuildingDetails() {
     }
     function building(x, z, w, d, h, roadX, roadZ, district, seed) {
       add('contact', x, -0.09, z, w * 1.55, 1, d * 1.55);
+      // Roof parapets and floor slabs give the skyline a finished edge.
+      if (seed > 0.16) {
+        for (const side of [-1, 1]) {
+          add('plaster', x + side * (w / 2 - 0.09), h + 0.22, z, 0.18, 0.44, d);
+          add('plaster', x, h + 0.22, z + side * (d / 2 - 0.09), w, 0.44, 0.18);
+        }
+      }
       if (seed > 0.42) {
         add('plaster', x - w * 0.22, h + 0.9, z - d * 0.2, w * 0.32, 1.8, d * 0.32);
         add('tank', x + w * 0.22, h + 0.85, z - d * 0.18, 0.75, 1.7, 0.75);
@@ -48,6 +55,25 @@ export function createBuildingDetails() {
       const angle = Math.atan2(nx, nz), edge = eastWest ? w / 2 : d / 2;
       const frontX = x + nx * edge, frontZ = z + nz * edge;
       add('glass', frontX + nx * 0.04, 1.15, frontZ + nz * 0.04, 1.25, 2.2, 0.12, angle);
+      const facadeWidth = eastWest ? d : w;
+      if (seed > 0.22) {
+        const trim = district === 'heritage' ? 'wood' : 'plaster';
+        for (let y = 3; y < Math.min(h - 0.5, 18); y += 3.2) {
+          add(trim, frontX + nx * 0.09, y, frontZ + nz * 0.09, facadeWidth, 0.14, 0.25, angle);
+        }
+        for (const side of [-1, 1]) {
+          const along = side * (facadeWidth / 2 - 0.16);
+          add(trim, frontX + Math.cos(angle) * along + nx * 0.06, h / 2,
+            frontZ - Math.sin(angle) * along + nz * 0.06, 0.23, h, 0.22, angle);
+        }
+      }
+      if (district === 'commercial' && seed > 0.55) {
+        for (const side of [-1, 1]) {
+          const along = side * facadeWidth * 0.23;
+          add('glass', frontX + Math.cos(angle) * along + nx * 0.05, 1.4,
+            frontZ - Math.sin(angle) * along + nz * 0.05, facadeWidth * 0.34, 1.65, 0.13, angle);
+        }
+      }
       if (district === 'residential' && seed > 0.35) {
         for (let y = 3.2; y < Math.min(h - 1, 13); y += 3.2) {
           add('plaster', frontX + nx * 0.5, y, frontZ + nz * 0.5, 3, 0.18, 1.1, angle);

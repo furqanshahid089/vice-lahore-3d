@@ -130,6 +130,7 @@ export function createHudController(world, handlers = {}) {
   let lastPromptSig = '';
   let lastCash = 0;
   let routeCache = null;
+  let lastMinimapDraw = -Infinity;
   let minimapZoom = 1.08; // scroll-to-zoom
 
   // Minimap scroll zoom
@@ -217,6 +218,9 @@ export function createHudController(world, handlers = {}) {
   }
 
   function renderMinimap(playerPos, heading, vehiclePos, trafficCars, activeWaypoint, inVehicle, copPositions = [], missionTarget = null) {
+    const now = performance.now();
+    if (now - lastMinimapDraw < 80) return;
+    lastMinimapDraw = now;
     const ctx = mapCtx;
     const W = el.minimap.width;
     const H = el.minimap.height;
@@ -236,7 +240,8 @@ export function createHudController(world, handlers = {}) {
 
     if (world.isCity) {
       ctx.fillStyle = '#27382f'; ctx.fillRect(-CX, -CY, W, H);
-      for (const box of world.colliders) {
+      const nearbyBoxes = world.getCollidersNear?.(playerPos.x, playerPos.z, Math.max(W, H) / scale) || world.colliders;
+      for (const box of nearbyBoxes) {
         ctx.fillStyle = '#46515a';
         ctx.fillRect(wx(box.minX), wz(box.minZ), (box.maxX - box.minX) * scale, (box.maxZ - box.minZ) * scale);
       }
@@ -257,6 +262,7 @@ export function createHudController(world, handlers = {}) {
         ctx.strokeStyle = '#ff806e'; ctx.lineWidth = 3; ctx.stroke();
       }
       for (const c of trafficCars) {
+        if (c.from === -1) continue;
         ctx.fillStyle = '#e0ebef'; ctx.fillRect(wx(c.pos.x) - 2, wz(c.pos.z) - 2, 4, 4);
       }
       for (const c of copPositions) {

@@ -109,7 +109,9 @@ export function createLahoreMap(data) {
     for (let cx = Math.floor((x - radius) / CELL); cx <= Math.floor((x + radius) / CELL); cx++)
       for (let cz = Math.floor((z - radius) / CELL); cz <= Math.floor((z + radius) / CELL); cz++)
         for (const id of cells.get(key(cx, cz)) || []) ids.add(id);
-    return [...ids].map(i => segments[i]);
+    return [...ids].map(i => segments[i]).filter(s =>
+      Math.min(s.a.x, s.b.x) <= x + radius && Math.max(s.a.x, s.b.x) >= x - radius &&
+      Math.min(s.a.z, s.b.z) <= z + radius && Math.max(s.a.z, s.b.z) >= z - radius);
   }
   function nearest(p, connectedOnly = false) {
     let best = null, bestD = Infinity;
@@ -128,27 +130,48 @@ export function createLahoreMap(data) {
   }
   function route(from, to) {
     const start = nearest(from, true), end = nearest(to, true);
-    if (!start || !end) return [from, to];
-    const goal = dist(nodes[end.segment.ai], end) < dist(nodes[end.segment.bi], end) ? end.segment.ai : end.segment.bi;
-    const first = dist(nodes[start.segment.ai], start) < dist(nodes[start.segment.bi], start) ? start.segment.ai : start.segment.bi;
-    const heap = new MinHeap(), costs = new Map([[first, 0]]), prev = new Map();
-    heap.push([dist(nodes[first], nodes[goal]), first]);
-    const done = new Set();
+    if (!start || !end) return [from];
+    const ss = start.segment, es = end.segment;
+    const along = (p, s) => {
+      const a = nodes[s.ai], b = nodes[s.bi], dx = b.x - a.x, dz = b.z - a.z;
+      return ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz);
+    };
+    if (ss.ai === es.ai && ss.bi === es.bi) {
+      const delta = along(end, ss) - along(start, ss);
+      if ((delta >= 0 && ss.direction !== -1) || (delta <= 0 && ss.direction !== 1))
+        return [from, start, end, to];
+    }
+    const starts = [], goals = [];
+    if (ss.direction !== -1) starts.push(ss.bi);
+    if (ss.direction !== 1) starts.push(ss.ai);
+    if (es.direction !== -1) goals.push(es.ai);
+    if (es.direction !== 1) goals.push(es.bi);
+    const heap = new MinHeap(), costs = new Map(), prev = new Map(), done = new Set();
+    for (const n of starts) {
+      const cost = dist(start, nodes[n]);
+      costs.set(n, cost); heap.push([cost + dist(nodes[n], end), n]);
+    }
+    let goal = -1, best = Infinity;
     while (heap.items.length) {
-      const [, n] = heap.pop();
+      const [estimate, n] = heap.pop();
+      if (estimate >= best) break;
       if (done.has(n)) continue;
-      if (n === goal) break;
       done.add(n);
-      for (const [next, length] of adjacency[n]) {
+      if (goals.includes(n)) {
+        const total = costs.get(n) + dist(nodes[n], end);
+        if (total < best) { best = total; goal = n; }
+      }
+      for (const [next, length] of driveAdjacency[n]) {
         const cost = costs.get(n) + length;
         if (cost < (costs.get(next) ?? Infinity)) {
           costs.set(next, cost); prev.set(next, n);
-          heap.push([cost + dist(nodes[next], nodes[goal]), next]);
+          heap.push([cost + dist(nodes[next], end), next]);
         }
       }
     }
+    if (goal < 0) return [from, start];
     const path = [];
-    if (costs.has(goal)) for (let n = goal; n !== undefined; n = prev.get(n)) path.push(nodes[n]);
+    for (let n = goal; n !== undefined; n = prev.get(n)) path.push(nodes[n]);
     return [from, start, ...path.reverse(), end, to];
   }
   // Procedural local streets around district centres fill gaps in the major-road extract.

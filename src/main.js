@@ -613,6 +613,39 @@ function drawFullMap() {
   const ctx = fullMapCtx;
   ctx.clearRect(0, 0, W, H);
 
+  if (world.isCity) {
+    fullMapScreen.querySelector('.fullmap-title').textContent = 'LAHORE · CITY MAP';
+    fullMapScreen.querySelector('.fullmap-sub').textContent = 'Connected road network';
+    const b = world.bounds, pad = 24;
+    const scale = Math.min((W - pad * 2) / (b.maxX - b.minX), (H - pad * 2) / (b.maxZ - b.minZ));
+    const ox = (W - (b.maxX - b.minX) * scale) / 2, oz = (H - (b.maxZ - b.minZ) * scale) / 2;
+    const sx = x => ox + (x - b.minX) * scale, sz = z => oz + (z - b.minZ) * scale;
+    ctx.fillStyle = '#101a24'; ctx.fillRect(0, 0, W, H);
+    for (const kinds of [['local', 'residential', 'unclassified', 'living_street'], ['tertiary', 'secondary'], ['primary', 'trunk', 'motorway']]) {
+      ctx.beginPath();
+      for (const s of world.map.segments) if (kinds.includes(s.kind)) {
+        ctx.moveTo(sx(s.a.x), sz(s.a.z)); ctx.lineTo(sx(s.b.x), sz(s.b.z));
+      }
+      ctx.strokeStyle = kinds.length === 4 ? '#435762' : kinds[0] === 'tertiary' ? '#718996' : '#c8aa74';
+      ctx.lineWidth = kinds.length === 4 ? 0.7 : kinds[0] === 'tertiary' ? 1.2 : 2;
+      ctx.stroke();
+    }
+    const player = game.mode === 'vehicle' ? vehicle.state.pos : character.state.pos;
+    const waypoint = world.waypoints[world.activeWaypointIndex];
+    if (world.showRoute !== false && waypoint) {
+      const route = world.map.route(player, waypoint);
+      ctx.beginPath();
+      route.forEach((p, i) => i ? ctx.lineTo(sx(p.x), sz(p.z)) : ctx.moveTo(sx(p.x), sz(p.z)));
+      ctx.strokeStyle = '#ff806e'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+    for (const [p, color, radius] of [[waypoint, '#ff806e', 5], [vehicle.state.pos, '#3ce3ce', 4], [player, '#fff', 5]]) {
+      if (!p) continue;
+      ctx.beginPath(); ctx.arc(sx(p.x), sz(p.z), radius, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+    }
+    ctx.fillStyle = '#e3edf0'; ctx.font = 'bold 13px sans-serif'; ctx.fillText('N ↑', 16, 23);
+    return;
+  }
+
   const cx = W / 2, cy = H / 2;
   const scale = Math.min(W, H) / 380;
 
@@ -1061,11 +1094,14 @@ const projScreenMatrix = new THREE.Matrix4();
 function animate(now) {
   requestAnimationFrame(animate);
   const frameTime = Math.max(0, (now - lastTime) / 1000);
-  const dt = Math.min(0.05, frameTime);
+  const dt = Math.min(0.1, frameTime);
   lastTime = now;
   if (game.started && !game.paused) {
     const ratio = renderBudget.sample(frameTime);
-    if (ratio !== null) { renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio); }
+    if (ratio !== null) {
+      renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio);
+      bloomPass.enabled = QUALITY[profile.quality].bloom && ratio >= 1;
+    }
   }
   if (interior.isOpen) {
     interiorPrompt.classList.add('hidden');
@@ -1111,7 +1147,7 @@ function animate(now) {
 
   if (!game.paused) {
     elapsed += dt;
-    world.timeOfDay += dt * 0.012;   // 1 real min ≈ 1 game hour at this rate
+    world.timeOfDay = (world.timeOfDay + dt * 0.012) % 24;   // 1 real min ≈ 1 game hour at this rate
   }
 
   const activePlayerPos = game.mode === 'vehicle' ? vehicle.state.pos : character.state.pos;
@@ -1144,7 +1180,7 @@ function animate(now) {
   }
 
   // Auto-headlights at night
-  const nightFactor = world.dayNight?.update(world.timeOfDay)?.night ?? 0;
+  const nightFactor = world.nightFactor ?? 0;
   nightFill.intensity = nightFactor * 1.15;
   vehicle.setHeadlights(nightFactor > 0.25);
 
@@ -1169,7 +1205,7 @@ function animate(now) {
   }
 
   if (!game.paused) {
-    traffic.update(dt, game.mode === 'onfoot' ? character.state.pos : null, vehicle.state.pos, vehicle.state.speed, frustum);
+    traffic.update(dt, game.mode === 'onfoot' ? character.state.pos : null, vehicle.state.pos, vehicle.state.speed, frustum, vehicle.state);
     vehicle.update(dt, input, game.mode === 'vehicle', traffic, handleGameEvent);
     character.update(dt, input, game.camYaw, game.mode === 'onfoot', handleGameEvent, traffic);
 

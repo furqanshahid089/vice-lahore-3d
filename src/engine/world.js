@@ -858,6 +858,7 @@ export function createWorld(scene, renderer) {
 
     // Day/night cycle lighting + thunder flash
     const dn = world.dayNight.update(world.timeOfDay);
+    world.nightFactor = dn.night;
     world.dayNightLabel = dn.label;
     skyMat.uniforms.uNight.value = dn.night;
     world.wetUniforms.uSunDir.value.copy(dn.sunDir);
