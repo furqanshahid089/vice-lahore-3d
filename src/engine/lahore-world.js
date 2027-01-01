@@ -3,10 +3,11 @@ import { createDayNightCycle } from './daynight.js';
 import { createLahoreMap } from './lahore-map.js';
 import { locateLandmarks, buildLandmark } from './lahore-landmarks.js';
 import { createCityDetails, findRoundaboutIslands } from './lahore-street-details.js';
-import { createCityRoadMaterial, createRoadSurfaceMaps, createPavingMaterial, SKY_CLOUD_GLSL, bakeCityEnvironment } from './visual-surfaces.js';
+import { createCityRoadMaterial, createPavingMaterial, SKY_CLOUD_GLSL, bakeCityEnvironment } from './visual-surfaces.js';
 import { createBuildingDetails } from './city-buildings.js';
 import { createCityFacades } from './city-facades.js';
 import { createCityParking } from './city-parking.js';
+import { createCityLandscape, createLandscapeTexture } from './city-landscape.js';
 
 const TILE = 256;
 const tileKey = (x, z) => `${x},${z}`;
@@ -34,6 +35,7 @@ export function createLahoreWorld(scene, data, renderer) {
   const buildingDetails = createBuildingDetails();
   const facades = createCityFacades();
   const parking = createCityParking();
+  const landscape = createCityLandscape();
   const signalNodes = new Set();
   for (const s of map.segments) {
     if (s.width < 9 || s.bridge) continue;
@@ -87,10 +89,10 @@ export function createLahoreWorld(scene, data, renderer) {
   scene.add(sky);
   world.skyMesh = sky;
   world.environmentTarget = bakeCityEnvironment(scene, renderer);
-  const groundMap = createRoadSurfaceMaps().map.clone();
-  groundMap.repeat.set(3000 / 16, 3000 / 16);
+  const groundMap = createLandscapeTexture();
+  groundMap.repeat.set(3000 / 32, 3000 / 32);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000),
-    new THREE.MeshStandardMaterial({ color: 0xc3b49b, map: groundMap, roughness: 1 }));
+    new THREE.MeshStandardMaterial({ map: groundMap, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.12; ground.receiveShadow = true; scene.add(ground);
   const roadSurface = createCityRoadMaterial(), roadMat = roadSurface.material;
   const sidewalkMat = createPavingMaterial();
@@ -117,6 +119,10 @@ export function createLahoreWorld(scene, data, renderer) {
       colliders.push({ minX: island.x - island.radius, maxX: island.x + island.radius,
         minZ: island.z - island.radius, maxZ: island.z + island.radius, maxY: 0.45 });
     const buildingTile = buildingDetails.createTile();
+    const plantedAround = footprintBoxes.filter(b => b.minX < x0 + TILE + 12 && b.maxX > x0 - 12 &&
+      b.minZ < z0 + TILE + 12 && b.maxZ > z0 - 12);
+    for (const site of landmarks) plantedAround.push({ minX: site.x - site.radius, maxX: site.x + site.radius,
+      minZ: site.z - site.radius, maxZ: site.z + site.radius });
     function ribbon(widthExtra, y, material) {
       const vertices = [], indices = [];
       for (const s of local) {
@@ -205,6 +211,7 @@ export function createLahoreWorld(scene, data, renderer) {
       }
       const walled = map.project(31.59, 74.315);
       const historic = Math.hypot(b.minX - walled.x, b.minZ - walled.z) < 2000;
+      buildingTile.polygon(b.points, b.height, historic);
       const mesh = new THREE.Mesh(geo, [historic ? heritageMat : roofMat, facades.materials[historic ? 'heritage' : 'commercial']]);
       mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
       colliders.push({ ...b, maxY: b.height });
@@ -234,6 +241,8 @@ export function createLahoreWorld(scene, data, renderer) {
       const district = map.districts.reduce((best, p) =>
         Math.hypot(p.center.x - x, p.center.z - z) < Math.hypot(best.center.x - x, best.center.z - z) ? p : best);
       const floors = district.type === 'commercial' ? 10 : district.type === 'heritage' ? 3 : 6;
+      const plot = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 };
+      plantedAround.push(plot);
       if (random(ix, iz, 9) < 0.045) { buildingTile.park(x, z, w, d); continue; }
       const h = 4 + Math.floor(random(ix, iz, 4) ** 2 * floors) * 3;
       matrix.compose(new THREE.Vector3(x, h / 2, z), q, new THREE.Vector3(w, h, d));
@@ -257,6 +266,8 @@ export function createLahoreWorld(scene, data, renderer) {
     }
     const buildingGroup = buildingTile.finish();
     group.add(buildingGroup);
+    const planted = landscape(tx, tz, TILE, local, plantedAround);
+    group.add(planted.group); colliders.push(...planted.colliders);
     scene.add(group);
     return { group, owned, colliders, models, streetDetails, buildingGroup, centerX: x0 + TILE / 2, centerZ: z0 + TILE / 2 };
   }
@@ -388,7 +399,7 @@ export function createLahoreWorld(scene, data, renderer) {
     hemi.color.copy(dn.skyColor); hemi.groundColor.copy(dn.groundColor); hemi.intensity = dn.hemiIntensity * 1.65;
     sky.position.set(focus.x, 0, focus.z); sky.material.uniforms.night.value = dn.night;
     ground.position.x = focus.x; ground.position.z = focus.z;
-    groundMap.offset.set(focus.x / 16, -focus.z / 16);
+    groundMap.offset.set(focus.x / 32, -focus.z / 32);
     scene.background.copy(dn.skyColor); scene.fog.color.copy(dn.skyColor);
     roadSurface.update(world.wetness);
     if (scene.environment) scene.environmentIntensity = 0.72 - dn.night * 0.38;

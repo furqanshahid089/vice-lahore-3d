@@ -8,6 +8,7 @@ import { addVehicleDetails } from './vehicle-details.js';
 import { vehicleBoxContact } from './vehicle-collision.js';
 import { footprintContact } from './traffic-motion.js';
 import { createHeadlightProjection } from './headlight-projection.js';
+import { vehicleSmokeEmission } from './vehicle-smoke.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -319,18 +320,20 @@ export function createVehicleController(scene, world, particles) {
       }
     }
 
-    // Damage smoke from bonnet at low health
+    // Emit damage smoke once per interval, from the bonnet.
+    const bodyLength = model.id === 'gt' ? 4.7 : model.spec.len;
     state.smokeTimer = (state.smokeTimer || 0) + dt;
     if (state.health < 50 && state.smokeTimer > (state.health < 25 ? 0.08 : 0.22)) {
       state.smokeTimer = 0;
-      const fwdN = new THREE.Vector3(Math.sin(state.heading), 0, Math.cos(state.heading));
-      particles.emitDustOrSpray(
-        state.pos.x + fwdN.x * 2.0,
-        state.pos.y + 0.85,
-        state.pos.z + fwdN.z * 2.0,
-        'gravel',
-        0.55 + (1 - state.health / 50) * 0.8
-      );
+      particles.emit({ ...vehicleSmokeEmission(state.pos, state.heading, state.vel, false, bodyLength),
+        count: 1, spread: 0.18, spreadY: 0.02, randV: 0.4, life: 0.65, color: [0.28, 0.29, 0.31] });
+    }
+    state.exhaustTimer = (state.exhaustTimer || 0) + dt;
+    if (active && throttle > 0.2 && state.exhaustTimer > 0.12) {
+      state.exhaustTimer = 0;
+      const side = Math.random() < 0.5 ? -0.45 : 0.45;
+      particles.emit({ ...vehicleSmokeEmission(state.pos, state.heading, state.vel, true, bodyLength, side),
+        count: 1, spread: 0.12, spreadY: 0.02, randV: 0.28, life: 0.38, color: [0.49, 0.50, 0.51] });
     }
 
     // Sync transforms
@@ -373,20 +376,6 @@ export function createVehicleController(scene, world, particles) {
         wheel.rotation.y = i < 2 ? state.steerAngle : 0;
         wheel.rotation.x += vFwd * dt / 0.35;
       });
-    }
-
-    // Damage smoke (< 40% health) and engine fire/sparks (< 20% health)!
-    if (state.health < 40 && Math.random() < 0.35) {
-      const hoodX = state.pos.x + nFwd.x * 1.5;
-      const hoodZ = state.pos.z + nFwd.z * 1.5;
-      particles.emit({
-        x: hoodX, y: state.pos.y + 0.95, z: hoodZ,
-        count: 1, spread: 0.25, vy: 1.8, randV: 0.5, life: 0.75,
-        color: state.health < 20 ? [1.0, 0.42, 0.08] : [0.22, 0.22, 0.25],
-      });
-      if (state.health < 20 && Math.random() < 0.3) {
-        particles.emitSparks(hoodX, state.pos.y + 0.95, hoodZ, 3);
-      }
     }
 
     // Windshield wipers sweep in rain/puddles + animated driver arms!

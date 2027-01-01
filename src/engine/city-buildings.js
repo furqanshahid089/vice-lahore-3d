@@ -5,6 +5,11 @@ export function createBuildingDetails() {
   const box = new THREE.BoxGeometry(1, 1, 1), cylinder = new THREE.CylinderGeometry(1, 1, 1, 10);
   const crown = new THREE.IcosahedronGeometry(1, 1);
   const plane = new THREE.PlaneGeometry(1, 1);
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-0.5, 0); archShape.lineTo(-0.5, 0.55);
+  archShape.quadraticCurveTo(-0.5, 1, 0, 1);
+  archShape.quadraticCurveTo(0.5, 1, 0.5, 0.55); archShape.lineTo(0.5, 0); archShape.closePath();
+  const arch = new THREE.ShapeGeometry(archShape);
   const contactPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const materials = {
     contact: createContactMaterial(),
@@ -80,6 +85,22 @@ export function createBuildingDetails() {
           add('wood', frontX + nx * 1.0, y + 0.65, frontZ + nz * 1.0, 3, 0.1, 0.1, angle);
         }
       }
+      if (district === 'heritage') {
+        const count = Math.max(1, Math.min(5, Math.floor(facadeWidth / 3)));
+        for (let y = 3.4; y < Math.min(h - 1.5, 13); y += 3.2) {
+          for (let i = 0; i < count; i++) {
+            const along = ((i + 0.5) / count - 0.5) * facadeWidth;
+            add('arch', frontX + Math.cos(angle) * along + nx * 0.12, y,
+              frontZ - Math.sin(angle) * along + nz * 0.12, 1.25, 1.8, 1, angle);
+          }
+        }
+      }
+      if (district === 'commercial' && seed > 0.65) {
+        for (let along = -facadeWidth / 2 + 1; along < facadeWidth / 2; along += 2.5) {
+          add('plaster', frontX + Math.cos(angle) * along + nx * 0.18, h / 2,
+            frontZ - Math.sin(angle) * along + nz * 0.18, 0.12, h, 0.38, angle);
+        }
+      }
       if (district === 'residential' || seed < 0.23) return;
       add('awning', frontX + nx * 0.65, 2.65, frontZ + nz * 0.65, 3.4, 0.16, 1.4, angle);
       add('sign' + Math.floor(seed * 4), frontX + nx * 0.04, 3.3, frontZ + nz * 0.04, 3.2, 0.8, 1, angle);
@@ -97,17 +118,43 @@ export function createBuildingDetails() {
       }
       add('wood', x + w * 0.25, 0.55, z + d * 0.25, 1.8, 0.16, 0.55);
     }
+    function polygon(points, height, historic) {
+      let area = 0;
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i], b = points[(i + 1) % points.length];
+        area += a[0] * b[1] - b[0] * a[1];
+      }
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i], b = points[(i + 1) % points.length];
+        const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+        if (length < 4) continue;
+        const nx = Math.sign(area) * dz / length, nz = -Math.sign(area) * dx / length;
+        const angle = Math.atan2(nx, nz), x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+        add('plaster', x + nx * 0.06, height - 0.18, z + nz * 0.06, length + 0.12, 0.25, 0.25, angle);
+        for (let y = 3.1; y < Math.min(height - 0.5, 22); y += historic ? 3 : 3.4) {
+          add(historic ? 'wood' : 'plaster', x + nx * 0.06, y, z + nz * 0.06, length, 0.12, 0.18, angle);
+          if (historic && length > 6) {
+            const count = Math.min(8, Math.floor(length / 3));
+            for (let j = 0; j < count; j++) {
+              const along = ((j + 0.5) / count - 0.5) * length;
+              add('arch', x + dx / length * along + nx * 0.085, y + 0.2,
+                z + dz / length * along + nz * 0.085, 1.05, 1.55, 1, angle);
+            }
+          }
+        }
+      }
+    }
     function finish() {
       for (const [key, matrices] of batches) {
-        const geometry = key === 'contact' ? contactPlane : key === 'tank' ? cylinder : key === 'crown' ? crown : key.startsWith('sign') ? plane : box;
-        const material = key.startsWith('sign') ? signs[Number(key.slice(4))] : materials[key];
+        const geometry = key === 'contact' ? contactPlane : key === 'tank' ? cylinder : key === 'crown' ? crown : key === 'arch' ? arch : key.startsWith('sign') ? plane : box;
+        const material = key === 'arch' ? materials.glass : key.startsWith('sign') ? signs[Number(key.slice(4))] : materials[key];
         const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
         matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
         mesh.receiveShadow = true; group.add(mesh);
       }
       return group;
     }
-    return { building, park, finish };
+    return { building, park, polygon, finish };
   }
   return { createTile, updateNight(night) { for (const sign of signs) sign.emissiveIntensity = night * 0.7; } };
 }
