@@ -15,3 +15,30 @@ A playable Three.js open-world coastal/urban action prototype inspired by **Vice
 npm install
 npm run dev
 ```
+
+## Settings and controls
+
+Open **Settings** during play to choose a graphics preset, toggle the GPS
+route or rain overlay, and view the current frame rate. Cash, completed mission
+IDs and settings are saved in browser local storage on the current device.
+The player position and active mission are not saved.
+
+Keyboard controls include WASD for movement and driving, Shift to sprint,
+Space to jump or drift, F or E to enter or exit the car, P for the phone,
+V for weather, T for time and C for the cinematic camera. Escape closes or
+opens the phone, or closes settings.
+
+With a standard gamepad, use the left stick to move, the right stick to look,
+the triggers to drive, A to jump or drift, Y to enter or exit, LB to repair
+the car and Start to open the phone. Touch devices have movement and action
+buttons and can drag the scene to look around.
+
+## Checks
+
+```bash
+npm test
+npm run build
+```
+
+The test suite covers saved profiles, GPS routing, gamepad input, mission
+checkpoints and camera modes.

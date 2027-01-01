@@ -8,9 +8,8 @@ import { ROAD_LAYOUT } from './world.js';
  * - Siren lights (red/blue alternating)
  * - Heat timer: escape zone clears wanted level
  */
-export function createPoliceSystem(scene, world, particles) {
+export function createPoliceSystem(scene, world, particles, weapons) {
   const cops = [];
-  let activeWanted = 0;
   let spawnCooldown = 0;
 
   const spawnOffsets = [
@@ -21,73 +20,86 @@ export function createPoliceSystem(scene, world, particles) {
   function spawnCop(playerPos) {
     if (cops.length >= 3) return;
     const off = spawnOffsets[cops.length % spawnOffsets.length];
-    const sx = playerPos.x + off.dx;
-    const sz = playerPos.z + off.dz;
+    // Clamp spawn to world bounds
+    const sx = THREE.MathUtils.clamp(playerPos.x + off.dx, -60, 145);
+    const sz = THREE.MathUtils.clamp(playerPos.z + off.dz, -140, 140);
     const cop = buildCopCar(scene);
     cop.pos.set(sx, 0, sz);
     cop.mesh.group.position.copy(cop.pos);
+    cop.health = 100;
     cops.push(cop);
+    // Register cop car as hittable for bullet raycasts
+    weapons?.registerHittable(cop.mesh.group);
   }
 
-  function update(dt, wantedLevel, playerPos, playerVehiclePos, playerInVehicle) {
+  function update(dt, wantedLevel, playerPos, playerVehiclePos, playerInVehicle, onDamagePlayer) {
     spawnCooldown = Math.max(0, spawnCooldown - dt);
     const targetPos = playerInVehicle ? playerVehiclePos : playerPos;
 
-    // Spawn cops when wanted level rises
     if (wantedLevel > 0 && cops.length < Math.min(wantedLevel, 3) && spawnCooldown <= 0) {
       spawnCop(targetPos);
       spawnCooldown = 8;
     }
 
-    // Despawn cops when wanted clears
     if (wantedLevel === 0 && cops.length > 0) {
       for (const c of cops) scene.remove(c.mesh.group);
       cops.length = 0;
     }
 
-    for (const cop of cops) {
+    for (let ci = cops.length - 1; ci >= 0; ci--) {
+      const cop = cops[ci];
+
+      // Remove destroyed cop
+      if (cop.health <= 0) {
+        particles?.emitSparks(cop.pos.x, cop.pos.y + 0.5, cop.pos.z, 20);
+        scene.remove(cop.mesh.group);
+        cops.splice(ci, 1);
+        continue;
+      }
+
       const dx = targetPos.x - cop.pos.x;
       const dz = targetPos.z - cop.pos.z;
       const dist = Math.hypot(dx, dz);
 
-      // Pursuit steering
       const targetHeading = Math.atan2(dx, dz);
       let dh = targetHeading - cop.heading;
-      while (dh > Math.PI) dh -= Math.PI * 2;
+      while (dh >  Math.PI) dh -= Math.PI * 2;
       while (dh < -Math.PI) dh += Math.PI * 2;
+      cop.heading += dh * Math.min(1, dt * (cop.speed > 4 ? 1.8 : 3.5));
 
-      const turnRate = cop.speed > 4 ? 1.8 : 3.5;
-      cop.heading += dh * Math.min(1, dt * turnRate);
-
-      // Speed logic
-      const desired = dist > 6 ? Math.min(16 + wantedLevel * 2, 22) : 0;
+      const maxSpd = 14 + wantedLevel * 2;
+      const desired = dist > 6 ? maxSpd : 0;
       cop.speed = THREE.MathUtils.lerp(cop.speed, desired, Math.min(1, dt * 3.5));
-      if (dist < 2.8) cop.speed *= 0.5; // stop if very close
+      if (dist < 2.8) cop.speed *= 0.5;
 
-      cop.pos.x += Math.sin(cop.heading) * cop.speed * dt;
-      cop.pos.z += Math.cos(cop.heading) * cop.speed * dt;
-      const surf = world.getSurfaceAt(cop.pos.x, cop.pos.z, cop.pos.y);
-      cop.pos.y = surf.y;
+      cop.pos.x = THREE.MathUtils.clamp(cop.pos.x + Math.sin(cop.heading) * cop.speed * dt, -65, 150);
+      cop.pos.z = THREE.MathUtils.clamp(cop.pos.z + Math.cos(cop.heading) * cop.speed * dt, -145, 145);
+      cop.pos.y = world.getSurfaceAt(cop.pos.x, cop.pos.z, cop.pos.y).y;
 
-      // Siren animation
+      // Ram damage to player vehicle
+      if (playerInVehicle && dist < 3.2) {
+        const ramDmg = Math.round(cop.speed * 1.5);
+        if (ramDmg > 2) onDamagePlayer?.(ramDmg);
+        cop.speed *= 0.5;
+      }
+      // On-foot taser attack
+      if (!playerInVehicle && dist < 2.8) {
+        cop.attackTimer = (cop.attackTimer || 0) + dt;
+        if (cop.attackTimer > 1.5) { cop.attackTimer = 0; onDamagePlayer?.(12); }
+      } else { cop.attackTimer = 0; }
+
       cop.sirenTimer += dt;
-      const sirenPhase = Math.floor(cop.sirenTimer * 5) % 2;
-      cop.mesh.sirenL.material.emissive.setHex(sirenPhase === 0 ? 0xff2222 : 0x111111);
-      cop.mesh.sirenR.material.emissive.setHex(sirenPhase === 1 ? 0x2244ff : 0x111111);
-      cop.mesh.sirenL.material.emissiveIntensity = sirenPhase === 0 ? 3.5 : 0.1;
-      cop.mesh.sirenR.material.emissiveIntensity = sirenPhase === 1 ? 3.5 : 0.1;
+      const sp = Math.floor(cop.sirenTimer * 5) % 2;
+      cop.mesh.sirenL.material.emissive.setHex(sp === 0 ? 0xff2222 : 0x111111);
+      cop.mesh.sirenR.material.emissive.setHex(sp === 1 ? 0x2244ff : 0x111111);
+      cop.mesh.sirenL.material.emissiveIntensity = sp === 0 ? 3.5 : 0.1;
+      cop.mesh.sirenR.material.emissiveIntensity = sp === 1 ? 3.5 : 0.1;
 
-      // Wheel spin
-      const wheelSpin = cop.speed * dt * 2.4;
-      cop.mesh.wheels.forEach((w) => { w.rotation.x += wheelSpin; });
-
-      // Sync mesh
+      cop.mesh.wheels.forEach((w) => { w.rotation.x += cop.speed * dt * 2.4; });
       cop.mesh.group.position.copy(cop.pos);
       cop.mesh.group.rotation.y = cop.heading;
       cop.mesh.brakeMat.emissiveIntensity = cop.speed < 1 ? 2.8 : 0.5;
     }
-
-    activeWanted = wantedLevel;
   }
 
   function getCopPositions() {

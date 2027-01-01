@@ -89,8 +89,7 @@ export function createAudioEngine() {
     playNote(190, 0.11, 'sine', 0.11);
   }
 
-  function playDryClick() {
-    if (!ctx) return;
+  function playDryClick() {    if (!ctx) return;
     playNote(1200, 0.04, 'square', 0.06);
   }
 
@@ -267,5 +266,23 @@ export function createAudioEngine() {
     } catch { /* ignore */ }
   }
 
-  return { unlock, cycleStation, getStation, playImpact, playVault, playGunshot, playDryClick, setSiren, playAmbient, playCash, playMelee, playThunder, setTireScreech, playNpcVoice, update };
+  return { unlock, cycleStation, getStation, playImpact, playVault, playGunshot, playDryClick, setSiren, playAmbient, playCash, playMelee, playThunder, setTireScreech, playNpcVoice, playFootstep, update };
+
+  function playFootstep(surfaceType) {
+    if (!ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    const freq = surfaceType === 'concrete' ? 180 : surfaceType === 'gravel' ? 120 : 200;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq + Math.random() * 40;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.018, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 300;
+    osc.connect(f); f.connect(g); g.connect(masterGain);
+    osc.start(now); osc.stop(now + 0.06);
+  }
 }

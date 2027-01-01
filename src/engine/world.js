@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createDayNightCycle } from './daynight.js';
+import { addCityDetails } from './city-details.js';
 
 /**
  * Vice Coast World Builder
@@ -103,8 +104,9 @@ export function createWorld(scene, renderer) {
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uSunDir: { value: sunDir.clone() },
+      uSunDir: world.wetUniforms.uSunDir,
       uWetness: world.wetUniforms.uWetness,
+      uNight: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
@@ -118,6 +120,7 @@ export function createWorld(scene, renderer) {
       varying vec3 vWorldDir;
       uniform vec3 uSunDir;
       uniform float uWetness;
+      uniform float uNight;
       void main() {
         vec3 d = normalize(vWorldDir);
         float h = clamp(d.y, 0.0, 1.0);
@@ -140,7 +143,8 @@ export function createWorld(scene, renderer) {
         col += vec3(1.0, 0.72, 0.45) * pow(sunAmt, 10.0) * (0.48 - uWetness * 0.16);
         col += vec3(1.0, 0.90, 0.75) * smoothstep(0.997, 0.9992, sunAmt) * (1.3 - uWetness * 0.45);
 
-        gl_FragColor = vec4(col, 1.0);
+        vec3 nightSky = mix(vec3(0.045, 0.065, 0.13), vec3(0.008, 0.014, 0.045), h);
+        gl_FragColor = vec4(mix(col, nightSky, uNight * 0.96), 1.0);
       }
     `,
   });
@@ -490,8 +494,7 @@ export function createWorld(scene, renderer) {
       timer: 1.5,
       reservedBy: null,
     });
-    buildTrafficSignalRig(scene, world, ROAD_LAYOUT.eastBlvdX, az, `eix_${az}`);
-    // East Blvd signal rig (was missing — only Main Blvd had visible signals)
+    // East Blvd signal rig — one call only (FIX: was duplicated causing z-fighting)
     buildTrafficSignalRig(scene, world, ROAD_LAYOUT.eastBlvdX, az, `eix_${az}`);
 
     // East Blvd crosswalks
@@ -819,15 +822,16 @@ export function createWorld(scene, renderer) {
     return mode;
   };
 
+  world.fastForwardTime = (hours = 4) => {
+    world.timeOfDay = ((world.timeOfDay + hours) % 24 + 24) % 24;
+    const dn = world.dayNight.update(world.timeOfDay);
+    return dn;
+  };
+
   world.advanceWaypoint = () => {
     world.activeWaypointIndex = (world.activeWaypointIndex + 1) % world.waypoints.length;
     updateBeaconPos();
     return world.waypoints[world.activeWaypointIndex];
-  };
-
-  world.fastForwardTime = (hours = 4) => {
-    world.timeOfDay = (world.timeOfDay + hours) % 24;
-    return world.dayNight.update(world.timeOfDay);
   };
 
   world.update = (dt, elapsed, focusPos = null) => {
@@ -836,6 +840,7 @@ export function createWorld(scene, renderer) {
     // Day/night cycle lighting + thunder flash
     const dn = world.dayNight.update(world.timeOfDay);
     world.dayNightLabel = dn.label;
+    skyMat.uniforms.uNight.value = dn.night;
     world.wetUniforms.uSunDir.value.copy(dn.sunDir);
     world.thunderFlash = Math.max(0, world.thunderFlash - dt * 2.5);
 
@@ -860,7 +865,8 @@ export function createWorld(scene, renderer) {
     if (focusPos) {
       for (const lod of world.lodDetails) {
         const dSq = (lod.x - focusPos.x) ** 2 + (lod.z - focusPos.z) ** 2;
-        lod.group.visible = dSq < 135 * 135;
+        const distance = world.detailDistance ?? 135;
+        lod.group.visible = dSq < distance * distance;
       }
     }
     scene.fog.density = THREE.MathUtils.lerp(0.0005, 0.0012, world.wetness) + dn.night * 0.0004;
@@ -916,6 +922,7 @@ export function createWorld(scene, renderer) {
     }
   };
 
+  addCityDetails(scene, world);
   return world;
 }
 

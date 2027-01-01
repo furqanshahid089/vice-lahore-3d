@@ -1,383 +1,498 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Vice Lahore — Gulberg III Open-World Prototype</title>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
+  <title>Vice Lahore — Gulberg III</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 </head>
 <body>
+
+  <!-- ═══════════════════════════════════════════════════════
+       GAME CANVAS
+  ═══════════════════════════════════════════════════════ -->
   <canvas id="game-canvas"></canvas>
 
-  <!-- Cinematic Cutscene Letterbox, Lens Rain Droplets & High-Speed Edge Accents -->
-  <div id="letterbox-top" class="letterbox"></div>
+  <!-- ═══════════════════════════════════════════════════════
+       CINEMATIC / FX LAYERS
+  ═══════════════════════════════════════════════════════ -->
+  <div id="letterbox-top"    class="letterbox"></div>
   <div id="letterbox-bottom" class="letterbox"></div>
-  <div id="lens-rain" class="lens-rain"></div>
-  <div id="speed-lines" class="speed-lines"></div>
+  <div id="speed-lines"      class="speed-lines"></div>
+  <div id="lens-rain"        class="lens-rain"></div>
+  <div id="vignette"         class="vignette"></div>
+  <div id="scanlines"        class="scanlines"></div>
 
-  <!-- Vice Lahore AAA HUD System (Zero Blur, Chamfered High-Contrast Panels) -->
+  <!-- ═══════════════════════════════════════════════════════
+       WASTED / BUSTED OVERLAY
+  ═══════════════════════════════════════════════════════ -->
+  <div id="wasted-screen" class="wasted-screen hidden">
+    <span class="wasted-text">WASTED</span>
+    <span class="wasted-sub">Respawning at hospital…</span>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════
+       HUD ROOT
+  ═══════════════════════════════════════════════════════ -->
   <div id="hud-root" class="hud-root" data-mode="onfoot" data-cutscene="false" data-started="false">
+    <button id="btn-settings" class="settings-shortcut" type="button">⚙ SETTINGS</button>
 
-    <!-- TOP-CENTER: Heading Compass Tape & Active Waypoint Distance -->
-    <section class="hud-zone hud-top-center" data-widget="non-critical">
+    <!-- ── TOP CENTER: Compass + Mission banner + Toasts ── -->
+    <section class="hz hz-top-center" data-widget="non-critical">
+
+      <!-- Compass tape -->
       <div class="compass-bar">
         <div class="compass-window">
           <div id="compass-track" class="compass-track"></div>
-          <div id="compass-wp-pin" class="compass-wp-pin" title="Active Waypoint"></div>
+          <div id="compass-wp-pin" class="compass-wp-pin"></div>
           <div class="compass-center-tick"></div>
         </div>
         <div class="compass-meta">
           <span id="compass-bearing" class="compass-bearing">000° N</span>
           <span class="compass-sep">·</span>
           <span id="compass-wp-label" class="compass-wp-label">LIBERTY CHOWK</span>
-          <span id="compass-wp-dist" class="compass-wp-dist">98m</span>
+          <span id="compass-wp-dist"  class="compass-wp-dist">98m</span>
         </div>
       </div>
+
+      <!-- Mission banner -->
       <div id="mission-banner" class="mission-banner hidden">
-        <span id="mission-title" class="mission-title">LIBERTY EXPRESS</span>
-        <span id="mission-obj" class="mission-obj">LIBERTY CHOWK (1/3)</span>
-        <span id="mission-timer" class="mission-timer">65s</span>
+        <div class="mission-icon">◈</div>
+        <div class="mission-info">
+          <span id="mission-title" class="mission-title">LIBERTY EXPRESS</span>
+          <span id="mission-obj"   class="mission-obj">REACH LIBERTY CHOWK (1/3)</span>
+        </div>
+        <span id="mission-timer" class="mission-timer">65</span>
       </div>
+
+      <!-- Toast feed -->
       <div id="toast-feed" class="toast-feed" aria-live="polite"></div>
+
     </section>
 
-    <!-- TOP-LEFT: Zone / Time / Coordinates / Surface / Speed Sign -->
-    <section class="hud-zone hud-top-left" data-widget="critical">
-      <div class="vc-panel location-card">
-        <div class="loc-header">
-          <span class="speed-sign" id="hud-speed-limit" title="Speed Limit (MPH)">50</span>
-          <div class="loc-text">
-            <div class="loc-title-row">
-              <span class="live-dot"></span>
-              <span id="hud-zone-time" class="loc-title">MAIN BLVD GULBERG // 17:42</span>
+    <!-- ── TOP LEFT: Zone · Time · Chips ── -->
+    <section class="hz hz-top-left" data-widget="critical">
+      <div class="loc-card">
+
+        <div class="loc-top-row">
+          <div class="speed-sign" id="hud-speed-limit">50</div>
+          <div class="loc-meta">
+            <div class="loc-name-row">
+              <span class="live-pulse"></span>
+              <span id="hud-zone-time" class="loc-name">MAIN BLVD GULBERG · 17:42</span>
             </div>
-            <div class="loc-coords">31.5057°N · 74.3445°E · GULBERG III, LAHORE</div>
+            <div class="loc-coords">31.5057°N · 74.3445°E · GULBERG III</div>
           </div>
         </div>
-        <div class="loc-chips">
-          <span id="hud-surface-chip" class="status-chip chip-neutral">WET ASPHALT</span>
-          <button id="btn-weather-chip" type="button" class="status-chip chip-teal chip-btn" title="Cycle Weather (V)">
-            <span id="hud-weather-chip">DAMP</span>
-            <kbd>V</kbd>
+
+        <div class="chip-row">
+          <span id="hud-surface-chip" class="chip chip-surface">ASPHALT</span>
+          <button id="btn-weather-chip" class="chip chip-btn chip-teal" title="Weather (V)">
+            <span id="hud-weather-chip">DAMP</span><kbd>V</kbd>
           </button>
-          <button id="btn-time-chip" type="button" class="status-chip chip-btn" title="Fast-Forward Time (T)">
-            <span id="hud-time-phase">GOLDEN</span>
-            <kbd>T</kbd>
+          <button id="btn-time-chip" class="chip chip-btn" title="Time (T)">
+            <span id="hud-time-phase">GOLDEN</span><kbd>T</kbd>
           </button>
-          <button id="btn-cutscene-chip" type="button" class="status-chip chip-btn" title="Cinematic View (C)">
-            <span>CAM</span>
-            <kbd>C</kbd>
+          <button id="btn-cutscene-chip" class="chip chip-btn" title="Cinematic (C)">
+            CAM <kbd>C</kbd>
           </button>
         </div>
+
       </div>
     </section>
 
-    <!-- TOP-RIGHT: Economy, Weapon Loadout, Angled Threat/Heat Pips -->
-    <section class="hud-zone hud-top-right" data-widget="non-critical">
-      <div class="vc-panel stats-card">
-        <div class="cash-row" id="hud-cash-row">
-          <span class="currency-prefix">$</span>
-          <span id="hud-cash" class="cash-value">12,450</span>
-        </div>
-        <button id="btn-weapon-swap" type="button" class="weapon-row" title="Switch Gear (Q)">
-          <svg class="weapon-icon" viewBox="0 0 28 16" fill="none" aria-hidden="true">
-            <path d="M2 5.5H20.5L22 4H26V7.5H22.5L21 9H13.5L12 14.5H7.5L9.2 9H2V5.5Z" fill="currentColor"/>
-            <rect x="4" y="3.8" width="13" height="1.5" rx="0.5" fill="#FF7B72"/>
-          </svg>
+    <!-- ── TOP RIGHT: Cash · Weapon · HEAT ── -->
+    <section class="hz hz-top-right" data-widget="non-critical">
+
+      <!-- Cash block -->
+      <div class="cash-block" id="hud-cash-row">
+        <span class="cash-dollar">$</span>
+        <span id="hud-cash" class="cash-value">12,450</span>
+      </div>
+
+      <!-- Weapon row -->
+      <button id="btn-weapon-swap" class="weapon-block" title="Switch (Q)">
+        <svg class="gun-svg" viewBox="0 0 36 20" fill="none">
+          <path d="M1 8H26L28 5.5H34V10H28.5L26.5 12.5H17L15.5 18.5H9.5L11.5 12.5H1V8Z" fill="currentColor"/>
+          <rect x="3" y="5" width="18" height="2" rx="1" fill="var(--coral)"/>
+        </svg>
+        <div class="weapon-meta">
           <span id="hud-weapon-name" class="weapon-name">VC-9MM</span>
-          <span class="ammo-readout"><strong id="hud-ammo-mag">12</strong><span class="ammo-sep">/</span><span id="hud-ammo-res">48</span></span>
-        </button>
-        <div id="hud-wanted" class="wanted-row" aria-label="Threat level">
-          <span class="wanted-label">HEAT</span>
-          <div class="wanted-pips">
-            <span class="pip"></span>
-            <span class="pip"></span>
-            <span class="pip"></span>
-            <span class="pip"></span>
-            <span class="pip"></span>
+          <div class="ammo-bar">
+            <strong id="hud-ammo-mag">12</strong>
+            <span class="ammo-slash">/</span>
+            <span id="hud-ammo-res" class="ammo-res">48</span>
           </div>
         </div>
+      </button>
+
+      <!-- HEAT pips -->
+      <div id="hud-wanted" class="heat-row">
+        <span class="heat-label">HEAT</span>
+        <div class="heat-pips">
+          <span class="pip"></span>
+          <span class="pip"></span>
+          <span class="pip"></span>
+          <span class="pip"></span>
+          <span class="pip"></span>
+        </div>
       </div>
-      <!-- Quick Help & Phone Menu Toggles -->
-      <div class="utility-row">
-        <button id="btn-phone-toggle" type="button" class="mini-utility-btn" title="Phone / Missions (P)">
-          <kbd>P</kbd> PHONE
+
+      <!-- Utility buttons -->
+      <div class="util-row">
+        <button id="btn-phone-toggle" class="util-btn" title="Phone (P)">
+          <span class="util-icon">📱</span> <kbd>P</kbd>
         </button>
-        <button id="btn-help-toggle" type="button" class="mini-utility-btn" title="Controls Guide (H)">
-          <kbd>H</kbd> CONTROLS
+        <button id="btn-help-toggle"  class="util-btn" title="Controls (H)">
+          <span class="util-icon">?</span>  <kbd>H</kbd>
         </button>
       </div>
+
     </section>
 
-    <!-- BOTTOM-LEFT: Tactical Radar Minimap + Docked Segmented Vitals -->
-    <section class="hud-zone hud-bottom-left" data-widget="critical">
+    <!-- ── BOTTOM LEFT: Minimap + Vitals ── -->
+    <section class="hz hz-bottom-left" data-widget="critical">
+
       <div class="radar-shell">
-        <div class="corner-tick tl"></div>
-        <div class="corner-tick tr"></div>
-        <div class="corner-tick bl"></div>
-        <div class="corner-tick br"></div>
+        <div class="ct tl"></div><div class="ct tr"></div>
+        <div class="ct bl"></div><div class="ct br"></div>
         <canvas id="minimap-canvas" width="240" height="240"></canvas>
-        <div id="radar-north" class="radar-north">N</div>
+        <div class="radar-north-badge">N</div>
         <div class="radar-elev">
           <span id="radar-elev-arrow">●</span>
           <span id="radar-elev-val">0m</span>
         </div>
       </div>
 
-      <div class="vc-panel vitals-dock">
-        <div class="meter-row">
-          <span class="meter-label meter-lbl-hp">HP</span>
-          <div class="meter-track"><div id="bar-health" class="meter-fill fill-hp" style="width: 100%"></div></div>
-          <span id="val-health" class="meter-num">100</span>
+      <div class="vitals-panel">
+        <!-- HP -->
+        <div class="vital-row">
+          <div class="vital-icon vital-hp">❤</div>
+          <div class="vital-track-wrap">
+            <div class="vital-track">
+              <div id="bar-health" class="vital-fill fill-hp" style="width:100%"></div>
+            </div>
+          </div>
+          <span id="val-health" class="vital-num">100</span>
         </div>
-        <div class="meter-row">
-          <span class="meter-label meter-lbl-ar">AR</span>
-          <div class="meter-track"><div id="bar-armor" class="meter-fill fill-ar" style="width: 82%"></div></div>
-          <span id="val-armor" class="meter-num">82</span>
+        <!-- AR -->
+        <div class="vital-row">
+          <div class="vital-icon vital-ar">🛡</div>
+          <div class="vital-track-wrap">
+            <div class="vital-track">
+              <div id="bar-armor" class="vital-fill fill-ar" style="width:82%"></div>
+            </div>
+          </div>
+          <span id="val-armor" class="vital-num">82</span>
         </div>
-        <div class="meter-row">
-          <span class="meter-label meter-lbl-st">ST</span>
-          <div class="meter-track"><div id="bar-stamina" class="meter-fill fill-st" style="width: 100%"></div></div>
-          <span id="val-stamina" class="meter-num">100</span>
+        <!-- ST -->
+        <div class="vital-row">
+          <div class="vital-icon vital-st">⚡</div>
+          <div class="vital-track-wrap">
+            <div class="vital-track">
+              <div id="bar-stamina" class="vital-fill fill-st" style="width:100%"></div>
+            </div>
+          </div>
+          <span id="val-stamina" class="vital-num">100</span>
         </div>
       </div>
+
     </section>
 
-    <!-- BOTTOM-RIGHT: Drift Multiplier, Radial SVG Tachometer Cluster, Action Dock, Radio -->
-    <section class="hud-zone hud-bottom-right" data-widget="non-critical">
+    <!-- ── BOTTOM RIGHT: Speedo · FSM · Prompts · Radio ── -->
+    <section class="hz hz-bottom-right" data-widget="non-critical">
 
-      <!-- Active Drift Score Pop -->
+      <!-- Drift badge -->
       <div id="hud-drift-badge" class="drift-badge hidden">
-        <span class="drift-tag">DRIFT</span>
+        <span class="drift-label">DRIFT</span>
         <span id="hud-drift-pts" class="drift-pts">+0</span>
       </div>
 
-      <!-- On-Foot Locomotion State Pill -->
-      <div id="hud-fsm-pill" class="fsm-pill">
-        <span class="fsm-dot"></span>
+      <!-- On-foot state -->
+      <div id="hud-fsm-pill" class="state-pill">
+        <span class="state-dot"></span>
         <span id="hud-fsm-label">IDLE</span>
       </div>
 
-      <!-- Vehicle Radial SVG Tachometer + Car Damage Wireframe -->
-      <div id="hud-speedo" class="vc-panel speedo-cluster hidden">
-        <!-- Mini Top-Down Car Damage Wireframe SVG -->
-        <div class="car-diag" title="Vehicle Integrity">
-          <svg viewBox="0 0 36 62" class="car-wire-svg" aria-hidden="true">
-            <rect x="6" y="10" width="24" height="42" rx="7" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
-            <rect id="wire-front" x="8" y="4" width="20" height="7" rx="3.5" fill="#3CE3CE"/>
-            <rect id="wire-rear" x="8" y="51" width="20" height="7" rx="3.5" fill="#3CE3CE"/>
-            <rect id="wire-left" x="2" y="15" width="5" height="32" rx="2" fill="#3CE3CE"/>
+      <!-- Vehicle speedo cluster -->
+      <div id="hud-speedo" class="speedo-cluster hidden">
+
+        <!-- Car damage wireframe -->
+        <div class="car-diag">
+          <svg viewBox="0 0 36 62" class="car-wire">
+            <rect x="6" y="10" width="24" height="42" rx="6" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+            <rect id="wire-front" x="9" y="4"  width="18" height="7" rx="3" fill="#3CE3CE"/>
+            <rect id="wire-rear"  x="9" y="51" width="18" height="7" rx="3" fill="#3CE3CE"/>
+            <rect id="wire-left"  x="2" y="15" width="5"  height="32" rx="2" fill="#3CE3CE"/>
             <rect id="wire-right" x="29" y="15" width="5" height="32" rx="2" fill="#3CE3CE"/>
-            <rect x="10" y="18" width="16" height="10" rx="2" fill="rgba(16,20,28,0.85)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+            <rect x="11" y="18" width="14" height="9" rx="2" fill="rgba(16,20,28,0.9)" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
           </svg>
-          <div class="grip-meter">
-            <span class="grip-title">GRIP</span>
-            <span id="hud-grip-val" class="grip-pct">100%</span>
+          <div class="grip-block">
+            <span class="grip-lbl">GRIP</span>
+            <span id="hud-grip-val" class="grip-val">100%</span>
           </div>
         </div>
 
-        <!-- SVG Arc Tachometer & Digital Speed -->
+        <!-- Radial tachometer -->
         <div class="tach-wrap">
-          <svg viewBox="0 0 124 88" class="tach-svg" aria-hidden="true">
+          <svg viewBox="0 0 130 92" class="tach-svg">
             <defs>
               <linearGradient id="rpmGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#3CE3CE"/>
-                <stop offset="62%" stop-color="#FFCA5C"/>
-                <stop offset="100%" stop-color="#FF5555"/>
+                <stop offset="0%"   stop-color="#3CE3CE"/>
+                <stop offset="55%"  stop-color="#FFCA5C"/>
+                <stop offset="100%" stop-color="#FF4444"/>
               </linearGradient>
             </defs>
-            <!-- Background track arc -->
-            <path d="M 16 74 A 48 48 0 1 1 108 74" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="7" stroke-linecap="round"/>
-            <!-- Dynamic RPM fill arc -->
-            <path id="hud-rpm-arc" d="M 16 74 A 48 48 0 1 1 108 74" fill="none" stroke="url(#rpmGrad)" stroke-width="7" stroke-linecap="round" stroke-dasharray="200" stroke-dashoffset="175"/>
+            <!-- Track -->
+            <path d="M 18 78 A 50 50 0 1 1 112 78"
+                  fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="8" stroke-linecap="round"/>
+            <!-- Fill -->
+            <path id="hud-rpm-arc"
+                  d="M 18 78 A 50 50 0 1 1 112 78"
+                  fill="none" stroke="url(#rpmGrad)"
+                  stroke-width="8" stroke-linecap="round"
+                  stroke-dasharray="210" stroke-dashoffset="185"/>
           </svg>
           <div class="tach-center">
-            <span id="hud-speed-val" class="speedo-val">0</span>
-            <div class="speedo-sub">
-              <span class="speedo-unit">MPH</span>
-              <span id="hud-gear" class="speedo-gear">N</span>
+            <span id="hud-speed-val" class="speed-num">0</span>
+            <div class="speed-meta">
+              <span class="speed-unit">MPH</span>
+              <span id="hud-gear" class="gear-badge">N</span>
             </div>
           </div>
         </div>
+
       </div>
 
-      <!-- Context-Sensitive Clickable Action Dock -->
+      <!-- Action prompts -->
       <div id="hud-prompts" class="prompt-stack"></div>
 
-      <!-- Interactive Radio Deck -->
-      <button id="btn-radio-cycle" type="button" class="vc-panel radio-card" title="Switch Radio Station (M)">
-        <div class="eq-bars" id="hud-eq" data-playing="false">
-          <span></span><span></span><span></span><span></span>
+      <!-- Radio -->
+      <button id="btn-radio-cycle" class="radio-deck" title="Radio (M)">
+        <div id="hud-eq" class="eq-bars" data-playing="false">
+          <span></span><span></span><span></span><span></span><span></span>
         </div>
-        <div class="radio-text">
+        <div class="radio-info">
           <span id="hud-radio-station" class="radio-station">VICE FM</span>
-          <span id="hud-radio-track" class="radio-track">SUNSET WAVE</span>
+          <span id="hud-radio-track"   class="radio-track">SUNSET WAVE</span>
         </div>
-        <kbd class="radio-key">M</kbd>
+        <kbd class="radio-kbd">M</kbd>
       </button>
+
     </section>
 
-    <!-- Cutscene Hint -->
+    <!-- Cutscene hint -->
     <div id="hud-cutscene-hint" class="cutscene-hint hidden">
-      CINEMATIC CAMERA · PRESS <kbd>C</kbd> TO SHOW HUD
+      CINEMATIC · PRESS <kbd>C</kbd> TO RESTORE HUD
     </div>
 
-    <!-- Compact Controls Drawer (Toggled with H) -->
-    <div id="controls-drawer" class="vc-panel controls-drawer hidden">
-      <div class="drawer-head">
-        <span>CONTROLS // GULBERG III</span>
-        <button id="btn-help-close" type="button" class="drawer-close" aria-label="Close">×</button>
+    <!-- ── CONTROLS DRAWER ── -->
+    <div id="controls-drawer" class="panel-drawer hidden">
+      <div class="panel-head">
+        <span>CONTROLS · GULBERG III</span>
+        <button id="btn-help-close" class="close-btn">×</button>
       </div>
-      <div class="drawer-grid">
-        <div><kbd>WASD</kbd> Move / Steer</div>
-        <div><kbd>SHIFT</kbd> Sprint</div>
-        <div><kbd>Z</kbd> Strafe Mode</div>
-        <div><kbd>F</kbd> / <kbd>E</kbd> Enter / Exit Car</div>
-        <div><kbd>CLICK</kbd> / <kbd>X</kbd> Fire Weapon</div>
-        <div><kbd>G</kbd> Melee Punch / Kick</div>
-        <div><kbd>R</kbd> Reload / Repair Car</div>
-        <div><kbd>SPACE</kbd> Jump / Vault / Drift</div>
-        <div><kbd>T</kbd> Fast-Forward Time</div>
-        <div><kbd>V</kbd> Cycle Wetness</div>
-        <div><kbd>P</kbd> Phone / Missions</div>
-        <div><kbd>C</kbd> Cutscene Camera</div>
-        <div><kbd>M</kbd> Radio Station</div>
-        <div><kbd>SCROLL</kbd> Minimap Zoom</div>
-      </div>
-    <!-- GTA-Style Smartphone Menu (Missions, Contacts, Quick Actions — Toggled with P) -->
-    <div id="phone-menu" class="vc-panel phone-menu hidden">
-      <div class="phone-notch">
-        <span>VICE OS // LAHORE</span>
-        <button id="btn-phone-close" type="button" class="drawer-close" aria-label="Close">×</button>
-      </div>
-      <div class="phone-section">
-        <div class="phone-sec-title">MISSIONS</div>
-        <button class="phone-app-btn" data-mission="delivery" type="button">
-          <strong>LIBERTY EXPRESS</strong>
-          <span>3 Checkpoints · $1,500</span>
-        </button>
-        <button class="phone-app-btn" data-mission="race" type="button">
-          <strong>FLYOVER TIME TRIAL</strong>
-          <span>Kalma Flyover Run · $2,000</span>
-        </button>
-        <button class="phone-app-btn" data-mission="escape" type="button">
-          <strong>LAHORE HEAT ESCAPE</strong>
-          <span>Lose Heat 2+ · $2,500</span>
-        </button>
-      </div>
-      <div class="phone-section">
-        <div class="phone-sec-title">CONTACTS & SERVICES</div>
-        <button class="phone-app-btn teal" id="btn-phone-mechanic" type="button">
-          <strong>USTAD MECHANIC</strong>
-          <span>Repair GT · $150</span>
-        </button>
-        <button class="phone-app-btn coral" id="btn-phone-bribe" type="button">
-          <strong>CLEAR HEAT</strong>
-          <span>Drop Wanted · $400</span>
-        </button>
-        <button class="phone-app-btn" id="btn-phone-summon" type="button">
-          <strong>VALET DELIVERY</strong>
-          <span>Summon GT & Drive</span>
-        </button>
+      <div class="controls-grid">
+        <div class="ctrl-row"><kbd>WASD</kbd><span>Move / Steer</span></div>
+        <div class="ctrl-row"><kbd>SHIFT</kbd><span>Sprint</span></div>
+        <div class="ctrl-row"><kbd>Z</kbd><span>Strafe Mode</span></div>
+        <div class="ctrl-row"><kbd>F</kbd> / <kbd>E</kbd><span>Enter / Exit Car</span></div>
+        <div class="ctrl-row"><kbd>CLICK</kbd> / <kbd>X</kbd><span>Fire Weapon</span></div>
+        <div class="ctrl-row"><kbd>G</kbd><span>Melee Punch</span></div>
+        <div class="ctrl-row"><kbd>R</kbd><span>Reload / Repair</span></div>
+        <div class="ctrl-row"><kbd>Q</kbd><span>Switch Weapon</span></div>
+        <div class="ctrl-row"><kbd>SPACE</kbd><span>Jump / Vault / Drift</span></div>
+        <div class="ctrl-row"><kbd>T</kbd><span>Fast-Forward Time</span></div>
+        <div class="ctrl-row"><kbd>V</kbd><span>Cycle Weather</span></div>
+        <div class="ctrl-row"><kbd>P</kbd><span>Phone & Missions</span></div>
+        <div class="ctrl-row"><kbd>C</kbd><span>Cutscene Camera</span></div>
+        <div class="ctrl-row"><kbd>M</kbd><span>Radio Station</span></div>
+        <div class="ctrl-row"><kbd>SCROLL</kbd><span>Minimap Zoom</span></div>
       </div>
     </div>
 
-    <!-- Mobile / Touch On-Screen Controls (auto-active on touch screens) -->
+    <!-- ── PHONE / MISSIONS MENU ── -->
+    <div id="phone-menu" class="phone-ui hidden">
+
+      <div class="phone-chrome">
+        <div class="phone-bar">
+          <span class="phone-os-name">VICE OS</span>
+          <span class="phone-clock" id="phone-clock">17:42</span>
+          <button id="btn-phone-close" class="phone-close">×</button>
+        </div>
+
+        <div class="phone-body">
+
+          <div class="phone-section">
+            <p class="psec-title">MISSIONS</p>
+            <button class="phone-btn mission-btn" data-mission="delivery">
+              <span class="pbi">🏁</span>
+              <span class="pbtext">
+                <strong>LIBERTY EXPRESS</strong>
+                <small>3 checkpoints · reward $1,500</small>
+              </span>
+              <span class="pbarrow">›</span>
+            </button>
+            <button class="phone-btn mission-btn" data-mission="race">
+              <span class="pbi">⚡</span>
+              <span class="pbtext">
+                <strong>FLYOVER TIME TRIAL</strong>
+                <small>Kalma flyover run · $2,000</small>
+              </span>
+              <span class="pbarrow">›</span>
+            </button>
+            <button class="phone-btn mission-btn" data-mission="escape">
+              <span class="pbi">🚔</span>
+              <span class="pbtext">
+                <strong>LAHORE HEAT ESCAPE</strong>
+                <small>Lose heat 2+ · $2,500</small>
+              </span>
+              <span class="pbarrow">›</span>
+            </button>
+          </div>
+
+          <div class="phone-section">
+            <p class="psec-title">CONTACTS</p>
+            <button class="phone-btn" id="btn-phone-mechanic">
+              <span class="pbi">🔧</span>
+              <span class="pbtext">
+                <strong>USTAD MECHANIC</strong>
+                <small>Repair GT · $150</small>
+              </span>
+              <span class="pbarrow">›</span>
+            </button>
+            <button class="phone-btn" id="btn-phone-bribe">
+              <span class="pbi">💰</span>
+              <span class="pbtext">
+                <strong>CLEAR HEAT</strong>
+                <small>Drop wanted level · $400</small>
+              </span>
+              <span class="pbarrow">›</span>
+            </button>
+            <button class="phone-btn" id="btn-phone-summon">
+              <span class="pbi">🚗</span>
+              <span class="pbtext">
+                <strong>VALET DELIVERY</strong>
+                <small>Bring GT to you</small>
+              </span>
+              <span class="pbarrow">›</span>
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── TOUCH CONTROLS ── -->
     <div id="touch-controls" class="touch-controls hidden">
-      <div id="touch-pad" class="touch-pad">
-        <button data-key="KeyW" class="t-btn t-up" type="button">▲</button>
-        <button data-key="KeyA" class="t-btn t-left" type="button">◀</button>
-        <button data-key="KeyD" class="t-btn t-right" type="button">▶</button>
-        <button data-key="KeyS" class="t-btn t-down" type="button">▼</button>
+      <div class="dpad">
+        <button data-key="KeyW" class="dp dp-up">▲</button>
+        <button data-key="KeyA" class="dp dp-left">◀</button>
+        <button data-key="KeyD" class="dp dp-right">▶</button>
+        <button data-key="KeyS" class="dp dp-down">▼</button>
       </div>
-      <div class="touch-actions">
-        <button data-key="Space" class="t-act" type="button">DRIFT / JUMP</button>
-        <button id="t-btn-car" class="t-act coral" type="button">CAR</button>
-        <button id="t-btn-fire" class="t-act teal" type="button">FIRE</button>
+      <div class="action-btns">
+        <button data-key="ShiftLeft" class="ab">SPRINT</button>
+        <button data-key="Space"  class="ab ab-yellow">JUMP</button>
+        <button id="t-btn-car"    class="ab ab-teal">CAR</button>
+        <button id="t-btn-fire"   class="ab ab-coral">FIRE</button>
       </div>
     </div>
-  </div>
 
-  <!-- Editorial Minimalist Start Screen (70% Open Golden-Hour Skyline!) -->
+  </div><!-- /hud-root -->
+
+  <!-- ═══════════════════════════════════════════════════════
+       START SCREEN
+  ═══════════════════════════════════════════════════════ -->
   <div id="start-overlay" class="start-overlay">
-    <div class="hero-block">
-      <div class="hero-chip">
-        <span class="live-dot"></span>
-        <span>31.5057°N · 74.3445°E — GULBERG III, LAHORE</span>
+
+    <!-- Left gradient fade, title bottom-left like GTA 6 -->
+    <div class="hero-content">
+
+      <div class="hero-badge">
+        <span class="hero-dot"></span>
+        31.5057°N · 74.3445°E — GULBERG III, LAHORE
       </div>
-      <h1 class="hero-title">VICE <span>LAHORE</span></h1>
-      <p class="hero-sub">Main Blvd Gulberg · Liberty Chowk · Kalma Flyover · Gaddafi Stadium · M.M. Alam Road</p>
-      <div class="hero-actions">
-        <button id="btn-drive-start" class="cta-primary" type="button">
-          <span class="cta-icon">▸</span> SIT IN CAR & DRIVE
+
+      <h1 class="hero-title">
+        <span class="title-vice">VICE</span>
+        <span class="title-lahore">LAHORE</span>
+      </h1>
+
+      <p class="hero-tagline">
+        Main Boulevard · Liberty Chowk · Kalma Flyover · M.M. Alam Road
+      </p>
+
+      <div class="hero-btns">
+        <button id="btn-drive-start" class="btn-primary">
+          <span>▸</span> SIT IN CAR &amp; DRIVE
         </button>
-        <button id="btn-play" class="cta-secondary" type="button">
+        <button id="btn-play" class="btn-secondary">
           PLAY ON FOOT
         </button>
       </div>
-      <div class="hero-strip">
-        <span><kbd>WASD</kbd> Move & Drive</span>
-        <span><kbd>F</kbd> Enter / Exit Car</span>
-        <span><kbd>SPACE</kbd> Drift / Vault</span>
+
+      <div class="hero-keys">
+        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>F</kbd> Car</span>
+        <span><kbd>SPACE</kbd> Drift</span>
+        <span><kbd>CLICK</kbd> Fire</span>
+        <span><kbd>P</kbd> Phone</span>
         <span><kbd>V</kbd> Weather</span>
-        <span><kbd>C</kbd> Cutscene</span>
+        <span><kbd>T</kbd> Time</span>
       </div>
-    <!-- GTA-Style Smartphone Menu (Missions, Contacts, Quick Actions — Toggled with P) -->
-    <div id="phone-menu" class="vc-panel phone-menu hidden">
-      <div class="phone-notch">
-        <span>VICE OS // LAHORE</span>
-        <button id="btn-phone-close" type="button" class="drawer-close" aria-label="Close">×</button>
+
+    </div>
+
+    <!-- Decorative right-side info panel -->
+    <div class="hero-side-panel">
+      <div class="side-stat">
+        <span class="ss-label">CITY</span>
+        <span class="ss-value">LAHORE, PK</span>
       </div>
-      <div class="phone-section">
-        <div class="phone-sec-title">MISSIONS</div>
-        <button class="phone-app-btn" data-mission="delivery" type="button">
-          <strong>LIBERTY EXPRESS</strong>
-          <span>3 Checkpoints · $1,500</span>
-        </button>
-        <button class="phone-app-btn" data-mission="race" type="button">
-          <strong>FLYOVER TIME TRIAL</strong>
-          <span>Kalma Flyover Run · $2,000</span>
-        </button>
-        <button class="phone-app-btn" data-mission="escape" type="button">
-          <strong>LAHORE HEAT ESCAPE</strong>
-          <span>Lose Heat 2+ · $2,500</span>
-        </button>
+      <div class="side-stat">
+        <span class="ss-label">DISTRICT</span>
+        <span class="ss-value">GULBERG III</span>
       </div>
-      <div class="phone-section">
-        <div class="phone-sec-title">CONTACTS & SERVICES</div>
-        <button class="phone-app-btn teal" id="btn-phone-mechanic" type="button">
-          <strong>USTAD MECHANIC</strong>
-          <span>Repair GT · $150</span>
-        </button>
-        <button class="phone-app-btn coral" id="btn-phone-bribe" type="button">
-          <strong>CLEAR HEAT</strong>
-          <span>Drop Wanted · $400</span>
-        </button>
-        <button class="phone-app-btn" id="btn-phone-summon" type="button">
-          <strong>VALET DELIVERY</strong>
-          <span>Summon GT & Drive</span>
-        </button>
+      <div class="side-stat">
+        <span class="ss-label">VERSION</span>
+        <span class="ss-value">1.2.0</span>
+      </div>
+      <div class="side-divider"></div>
+      <div class="side-stat">
+        <span class="ss-label">LANDMARKS</span>
+        <span class="ss-value">6</span>
+      </div>
+      <div class="side-stat">
+        <span class="ss-label">TRAFFIC AI</span>
+        <span class="ss-value">11 CARS</span>
+      </div>
+      <div class="side-stat">
+        <span class="ss-label">PEDESTRIANS</span>
+        <span class="ss-value">20 NPCs</span>
       </div>
     </div>
 
-    <!-- Mobile / Touch On-Screen Controls (auto-active on touch screens) -->
-    <div id="touch-controls" class="touch-controls hidden">
-      <div id="touch-pad" class="touch-pad">
-        <button data-key="KeyW" class="t-btn t-up" type="button">▲</button>
-        <button data-key="KeyA" class="t-btn t-left" type="button">◀</button>
-        <button data-key="KeyD" class="t-btn t-right" type="button">▶</button>
-        <button data-key="KeyS" class="t-btn t-down" type="button">▼</button>
-      </div>
-      <div class="touch-actions">
-        <button data-key="Space" class="t-act" type="button">DRIFT / JUMP</button>
-        <button id="t-btn-car" class="t-act coral" type="button">CAR</button>
-        <button id="t-btn-fire" class="t-act teal" type="button">FIRE</button>
-      </div>
-    </div>
   </div>
 
+  <section id="settings-panel" class="settings-panel hidden" aria-label="Game settings">
+    <div class="settings-card">
+      <div class="settings-heading"><h2>Game settings</h2><button id="settings-close" type="button" aria-label="Close settings">×</button></div>
+      <label>Graphics quality
+        <select id="settings-quality">
+          <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+        </select>
+      </label>
+      <label><input id="settings-route" type="checkbox"> Show GPS route</label>
+      <label><input id="settings-rain" type="checkbox"> Rain overlay</label>
+      <p id="settings-performance"></p>
+      <p id="settings-progress"></p>
+      <p>Progress and settings are saved on this device.</p>
+    </div>
+  </section>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

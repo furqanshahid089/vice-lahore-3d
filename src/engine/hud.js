@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getRoadRoute } from '../game-services.js';
 /**
  * Vice Lahore — Senior UI/UX Reactive HUD Controller
  * - Top-Center: Live heading compass tape with waypoint marker & distance readout
@@ -103,29 +104,31 @@ export function createHudController(world, handlers = {}) {
   document.getElementById('btn-help-toggle')?.addEventListener('click', () => el.controlsDrawer?.classList.toggle('hidden'));
   document.getElementById('btn-help-close')?.addEventListener('click', () => el.controlsDrawer?.classList.add('hidden'));
   document.getElementById('btn-phone-toggle')?.addEventListener('click', () => togglePhoneMenu());
-  document.getElementById('btn-phone-close')?.addEventListener('click', () => el.phoneMenu?.classList.add('hidden'));
-  document.querySelectorAll('.phone-app-btn[data-mission]').forEach((btn) => {
+  document.getElementById('btn-phone-close')?.addEventListener('click', () => setPhoneOpen(false));
+  // Support both old .phone-app-btn and new .mission-btn selectors
+  document.querySelectorAll('.phone-app-btn[data-mission], .mission-btn[data-mission], .phone-btn[data-mission]').forEach((btn) => {
     btn.addEventListener('click', () => {
       handlers.onPromptAction?.('mission', btn.dataset.mission);
-      el.phoneMenu?.classList.add('hidden');
+      setPhoneOpen(false);
     });
   });
   document.getElementById('btn-phone-mechanic')?.addEventListener('click', () => {
     handlers.onPromptAction?.('mechanic');
-    el.phoneMenu?.classList.add('hidden');
+    setPhoneOpen(false);
   });
   document.getElementById('btn-phone-bribe')?.addEventListener('click', () => {
     handlers.onPromptAction?.('bribe');
-    el.phoneMenu?.classList.add('hidden');
+    setPhoneOpen(false);
   });
   document.getElementById('btn-phone-summon')?.addEventListener('click', () => {
     handlers.onPromptAction?.('summonCar');
-    el.phoneMenu?.classList.add('hidden');
+    setPhoneOpen(false);
   });
 
   const mapCtx = el.minimap.getContext('2d');
   let lastPromptSig = '';
   let lastCash = 0;
+  let routeCache = null;
   let minimapZoom = 1.08; // scroll-to-zoom
 
   // Minimap scroll zoom
@@ -162,9 +165,14 @@ export function createHudController(world, handlers = {}) {
     el.controlsDrawer?.classList.toggle('hidden');
   }
 
-  function togglePhoneMenu() {
-    el.phoneMenu?.classList.toggle('hidden');
-    return !el.phoneMenu?.classList.contains('hidden');
+  function setPhoneOpen(open) {
+    el.phoneMenu?.classList.toggle('hidden', !open);
+    handlers.onPhoneChange?.(open);
+    return open;
+  }
+
+  function togglePhoneMenu(force) {
+    return setPhoneOpen(typeof force === 'boolean' ? force : el.phoneMenu?.classList.contains('hidden'));
   }
 
   function headingToBearingDeg(headingRad) {
@@ -279,14 +287,17 @@ export function createHudController(world, handlers = {}) {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(wx(playerPos.x), wz(playerPos.z));
-      ctx.quadraticCurveTo(
-        wx(0),
-        wz((playerPos.z + activeWaypoint.z) * 0.5),
-        wx(activeWaypoint.x),
-        wz(activeWaypoint.z)
-      );
-      ctx.stroke();
+      if (world.showRoute !== false) {
+        if (!routeCache || routeCache.target !== activeWaypoint ||
+            Math.hypot(routeCache.x - playerPos.x, routeCache.z - playerPos.z) > 2) {
+          routeCache = { x: playerPos.x, z: playerPos.z, target: activeWaypoint,
+            points: getRoadRoute(playerPos, activeWaypoint) };
+        }
+        const route = routeCache.points;
+        ctx.moveTo(wx(route[0].x), wz(route[0].z));
+        for (const p of route.slice(1)) ctx.lineTo(wx(p.x), wz(p.z));
+        ctx.stroke();
+      }
 
       ctx.fillStyle = '#FF7B72';
       ctx.beginPath();
@@ -391,7 +402,7 @@ export function createHudController(world, handlers = {}) {
       el.timePhase.textContent = world.dayNightLabel;
     }
     if (el.lensRain) {
-      el.lensRain.style.opacity = world.wetness > 0.72 ? String(((world.wetness - 0.72) / 0.28) * 0.75) : '0';
+      el.lensRain.style.opacity = world.showRainOverlay !== false && world.wetness > 0.72 ? String(((world.wetness - 0.72) / 0.28) * 0.75) : '0';
     }
     if (el.missionBanner) {
       el.missionBanner.classList.toggle('hidden', !missionState);
@@ -419,6 +430,8 @@ export function createHudController(world, handlers = {}) {
             : 'DRY ASPHALT';
     el.surfaceChip.textContent = surfLabel;
     el.weatherChip.textContent = world.wetnessModes[world.wetnessModeIndex].label;
+    // Update time-of-day phase chip
+    if (el.timePhase) el.timePhase.textContent = (dayNightLabel || world.dayNightLabel || 'GOLDEN').split(' ')[0];
 
     // Top-right cash with pop feedback on gain
     if (cash !== lastCash) {
@@ -427,9 +440,13 @@ export function createHudController(world, handlers = {}) {
         el.cashRow.classList.remove('pop');
         void el.cashRow.offsetWidth;
         el.cashRow.classList.add('pop');
+        setTimeout(() => el.cashRow.classList.remove('pop'), 300);
       }
       lastCash = cash;
     }
+    // Update phone clock too
+    const phoneClock = document.getElementById('phone-clock');
+    if (phoneClock) phoneClock.textContent = formatTime(world.timeOfDay);
     el.weaponName.textContent = weapon.name;
     el.ammoMag.textContent = String(weapon.mag);
     el.ammoRes.textContent = String(weapon.reserve);
@@ -440,11 +457,13 @@ export function createHudController(world, handlers = {}) {
     const ar = Math.round(Math.max(0, Math.min(100, armor)));
     const st = Math.round(Math.max(0, Math.min(100, stamina)));
     el.barHealth.style.width = `${hp}%`;
-    el.barArmor.style.width = `${ar}%`;
+    el.barArmor.style.width  = `${ar}%`;
     el.barStamina.style.width = `${st}%`;
-    el.valHealth.textContent = String(hp);
-    el.valArmor.textContent = String(ar);
+    el.valHealth.textContent  = String(hp);
+    el.valArmor.textContent   = String(ar);
     el.valStamina.textContent = String(st);
+    // Low health pulse effect on body
+    document.body.classList.toggle('low-health', hp > 0 && hp < 30);
 
     const elevM = Math.max(0, Math.round(pos.y * 1.4));
     el.elevVal.textContent = `${elevM}m`;

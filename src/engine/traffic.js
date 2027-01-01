@@ -17,6 +17,7 @@ export function createTrafficManager(scene, world) {
     { type: 'sedan', len: 4.6, w: 1.96, h: 0.78, cabH: 0.62, cabL: 2.5 },
     { type: 'suv', len: 4.9, w: 2.08, h: 0.96, cabH: 0.74, cabL: 3.1 },
     { type: 'rickshaw', len: 2.6, w: 1.38, h: 0.76, cabH: 0.98, cabL: 1.85 },
+    { type: 'bus', len: 9.2, w: 2.4, h: 2.5, cabH: 0, cabL: 0 },
   ];
 
   // Spawn 14 diverse AI vehicles including Lahore Auto-Rickshaws
@@ -32,6 +33,7 @@ export function createTrafficManager(scene, world) {
 
     cars.push({
       id: `ai_${i}`,
+      type: spec.type,
       laneIdx,
       progress, // 0..1 along closed CatmullRom spline
       laneOffset: 0, // smoothed lateral offset during lane changes
@@ -84,8 +86,9 @@ export function createTrafficManager(scene, world) {
         const dz = other.pos.z - car.pos.z;
         const forwardDist = dx * tan.x + dz * tan.z;
         const lateralDist = Math.abs(dx * right.x + dz * right.z);
-        if (forwardDist > 0 && forwardDist < 13 && lateralDist < 2.2) {
-          if (forwardDist < 7.2) {
+        const extraLength = Math.max(0, car.halfLen - 2.3) + Math.max(0, other.halfLen - 2.3);
+        if (forwardDist > 0 && forwardDist < 13 + extraLength && lateralDist < 2.2) {
+          if (forwardDist < 7.2 + extraLength) {
             desiredSpeed = 0;
             car.braking = true;
             blockedAhead = true;
@@ -261,6 +264,37 @@ function buildLanePaths() {
 
 function buildTrafficCarMesh(color, spec) {
   const group = new THREE.Group();
+  if (spec.type === 'bus') {
+    const paint = new THREE.MeshStandardMaterial({ color: 0x258b75, roughness: 0.4, metalness: 0.25 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0xf3bf55, roughness: 0.55 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x183444, roughness: 0.2, metalness: 0.45 });
+    const rubber = new THREE.MeshStandardMaterial({ color: 0x16191d, roughness: 0.9 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xffe9b5, emissive: 0xffd99c, emissiveIntensity: 1.5 });
+    const brakeMat = new THREE.MeshStandardMaterial({ color: 0xff3b47, emissive: 0xff2235, emissiveIntensity: 1 });
+    function box(w, h, d, x, y, z, material) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      group.add(mesh);
+      return mesh;
+    }
+    box(2.4, 2.45, 9.2, 0, 1.65, 0, paint).castShadow = true;
+    box(2.44, 0.16, 9.1, 0, 1.28, 0, trim);
+    box(2.12, 0.9, 0.05, 0, 2.24, 4.62, glass);
+    for (const x of [-1.21, 1.21]) {
+      for (let z = -3.7; z < 3.8; z += 1.25) box(0.04, 0.86, 1.08, x, 2.22, z, glass);
+      box(0.05, 0.15, 1.3, x * 0.7, 0.94, 4.62, headMat);
+    }
+    box(1.8, 0.12, 0.06, 0, 0.9, -4.62, brakeMat);
+    const wheelGeo = new THREE.CylinderGeometry(0.43, 0.43, 0.25, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheels = [];
+    for (const x of [-1.15, 1.15]) for (const z of [-2.9, 2.9]) {
+      const wheel = new THREE.Mesh(wheelGeo, rubber);
+      wheel.position.set(x, 0.43, z);
+      group.add(wheel); wheels.push(wheel);
+    }
+    return { group, wheels, headMat, brakeMat };
+  }
   if (spec.type === 'rickshaw') {
     const greenMat = new THREE.MeshPhysicalMaterial({ color: 0x16a34a, roughness: 0.25, metalness: 0.4, clearcoat: 0.8 });
     const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });

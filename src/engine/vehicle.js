@@ -171,10 +171,10 @@ export function createVehicleController(scene, world, particles) {
         else { state.pos.z += pushB; nz = 1; }
         const impactSpeed = Math.abs(state.vel.x * nx + state.vel.z * nz);
         if (impactSpeed > 2.2) registerCollision(nx, nz, impactSpeed, onEvent);
-        // Project velocity onto wall surface for smooth sliding (no sudden stop)
+        // FIX: was 1.55 (adds energy). 0.85 = realistic slight bounce
         const dot = state.vel.x * nx + state.vel.z * nz;
-        state.vel.x -= dot * nx * 1.55;
-        state.vel.z -= dot * nz * 1.55;
+        state.vel.x -= dot * nx * 0.85;
+        state.vel.z -= dot * nz * 0.85;
         state.vel.x *= 0.78;
         state.vel.z *= 0.78;
       }
@@ -183,8 +183,14 @@ export function createVehicleController(scene, world, particles) {
     // AI traffic collisions
     if (traffic) {
       for (const other of traffic.cars) {
-        const dx = state.pos.x - other.pos.x;
-        const dz = state.pos.z - other.pos.z;
+        let dx = state.pos.x - other.pos.x;
+        let dz = state.pos.z - other.pos.z;
+        if (other.type === 'bus') {
+          const fx = Math.sin(other.heading), fz = Math.cos(other.heading);
+          const along = THREE.MathUtils.clamp(dx * fx + dz * fz, -other.halfLen + other.halfW, other.halfLen - other.halfW);
+          dx -= fx * along;
+          dz -= fz * along;
+        }
         const dist = Math.hypot(dx, dz);
         if (dist < 3.05 && dist > 0.01 && Math.abs(state.pos.y - other.pos.y) < 1.8) {
           const nx = dx / dist;
@@ -262,6 +268,20 @@ export function createVehicleController(scene, world, particles) {
       }
     }
 
+    // Damage smoke from bonnet at low health
+    state.smokeTimer = (state.smokeTimer || 0) + dt;
+    if (state.health < 50 && state.smokeTimer > (state.health < 25 ? 0.08 : 0.22)) {
+      state.smokeTimer = 0;
+      const fwdN = new THREE.Vector3(Math.sin(state.heading), 0, Math.cos(state.heading));
+      particles.emitDustOrSpray(
+        state.pos.x + fwdN.x * 2.0,
+        state.pos.y + 0.85,
+        state.pos.z + fwdN.z * 2.0,
+        'gravel',
+        0.55 + (1 - state.health / 50) * 0.8
+      );
+    }
+
     // Sync transforms
     car.root.position.copy(state.pos);
     car.root.rotation.set(0, state.heading, 0);
@@ -302,8 +322,6 @@ export function createVehicleController(scene, world, particles) {
     car.driverArms.rotation.z = state.steerAngle * 1.1;
     const brakingVis = brake > 0.1 || handbrake;
     car.tailMat.emissiveIntensity = brakingVis ? 4.2 : 1.5;
-    car.headMat.emissiveIntensity = world.wetness > 0.35 ? 3.2 : 1.9;
-    car.headGlowMat.opacity = world.wetness > 0.35 ? 0.28 : 0.12;
 
     // Damage zone visual offsets
     car.frontSplitter.position.z = 2.22 - state.damage.front * 0.15;
@@ -345,6 +363,11 @@ export function createVehicleController(scene, world, particles) {
     car.seatedDriver.visible = visible;
   }
 
+  function setHeadlights(on) {
+    car.headMat.emissiveIntensity  = on ? 3.8 : (world.wetness > 0.35 ? 3.2 : 1.9);
+    car.headGlowMat.opacity        = on ? 0.42 : (world.wetness > 0.35 ? 0.28 : 0.12);
+  }
+
   function getDoorPosition() {
     const right = new THREE.Vector3(Math.cos(state.heading), 0, -Math.sin(state.heading));
     return new THREE.Vector3(
@@ -354,7 +377,7 @@ export function createVehicleController(scene, world, particles) {
     );
   }
 
-  return { state, update, repair, getDoorPosition, setDriverVisible };
+  return { state, update, repair, getDoorPosition, setDriverVisible, setHeadlights };
 }
 
 function buildSportsCoupe() {
