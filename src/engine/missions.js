@@ -148,5 +148,18 @@ export function createMissionSystem(scene, world) {
     cpMesh.visible = false;
   }
 
-  return { catalog, startMission, update, cancel };
+  function snapshot() {
+    return active ? { id: active.spec.id, step: active.step, timeLeft: active.timeLeft } : null;
+  }
+  function restore(save) {
+    const spec = catalog.find(m => m.id === save?.id);
+    if (!spec || !Number.isInteger(save.step) || save.step < 0 ||
+        save.step >= Math.max(1, spec.points.length) || !Number.isFinite(save.timeLeft) ||
+        save.timeLeft <= 0 || save.timeLeft > spec.timeLimit) return false;
+    active = { spec, step: save.step, timeLeft: save.timeLeft };
+    cpMesh.visible = false;
+    if (!spec.isEscape) positionCheckpoint();
+    return true;
+  }
+  return { catalog, startMission, update, cancel, snapshot, restore };
 }

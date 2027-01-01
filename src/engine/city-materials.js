@@ -1,5 +1,17 @@
 import * as THREE from 'three';
 
+export function createGroundGlowMaterial() {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d'), gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, 'rgba(255,207,133,0.65)');
+  gradient.addColorStop(0.45, 'rgba(255,185,90,0.25)');
+  gradient.addColorStop(1, 'rgba(255,170,70,0)');
+  ctx.fillStyle = gradient; ctx.fillRect(0, 0, 128, 128);
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+}
+
 // A repeatable, mipmapped surface keeps the asphalt readable at driving distance.
 export function createAsphaltTexture() {
   const canvas = document.createElement('canvas');

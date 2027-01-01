@@ -61,7 +61,7 @@ export function createPickupSystem(scene, world) {
     pad.cooldown = 0;
   });
 
-  function update(dt, elapsed, playerPos, onCollectCash, onEnterPad) {
+  function update(dt, elapsed, playerPos, onCollectCash, onEnterPad, serviceRequested = false) {
     for (const c of cashPickups) {
       if (c.collected) {
         c.timer -= dt;
@@ -84,7 +84,8 @@ export function createPickupSystem(scene, world) {
     for (const pad of pads) {
       pad.cooldown = Math.max(0, pad.cooldown - dt);
       pad.ring.scale.setScalar(1 + Math.sin(elapsed * 3) * 0.06);
-      if (pad.cooldown <= 0 && Math.hypot(playerPos.x - pad.x, playerPos.z - pad.z) < 3.0) {
+      if (serviceRequested && pad.cooldown <= 0 && Math.abs(playerPos.y - pad.y) < 3 &&
+          Math.hypot(playerPos.x - pad.x, playerPos.z - pad.z) < 3.0) {
         pad.cooldown = 4.0;
         onEnterPad?.(pad);
       }

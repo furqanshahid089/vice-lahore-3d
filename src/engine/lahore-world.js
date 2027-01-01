@@ -3,8 +3,10 @@ import { createDayNightCycle } from './daynight.js';
 import { createLahoreMap } from './lahore-map.js';
 import { locateLandmarks, buildLandmark } from './lahore-landmarks.js';
 import { createCityDetails, findRoundaboutIslands } from './lahore-street-details.js';
-import { createAsphaltTexture } from './city-materials.js';
+import { createCityRoadMaterial, createRoadSurfaceMaps, createPavingMaterial, SKY_CLOUD_GLSL, bakeCityEnvironment } from './visual-surfaces.js';
 import { createBuildingDetails } from './city-buildings.js';
+import { createCityFacades } from './city-facades.js';
+import { createCityParking } from './city-parking.js';
 
 const TILE = 256;
 const tileKey = (x, z) => `${x},${z}`;
@@ -24,12 +26,14 @@ export async function loadLahoreData() {
   return response.json();
 }
 
-export function createLahoreWorld(scene, data) {
+export function createLahoreWorld(scene, data, renderer) {
   const map = createLahoreMap(data);
   map.roundabouts = findRoundaboutIslands(map);
   map.roundaboutNodes = new Set(map.segments.filter(s => s.roundabout).flatMap(s => [s.ai, s.bi]));
   const details = createCityDetails();
   const buildingDetails = createBuildingDetails();
+  const facades = createCityFacades();
+  const parking = createCityParking();
   const signalNodes = new Set();
   for (const s of map.segments) {
     if (s.width < 9 || s.bridge) continue;
@@ -44,7 +48,8 @@ export function createLahoreWorld(scene, data) {
     trafficSignals: [], roadSegmentsForMap: [], waypoints: [...map.districts], activeWaypointIndex: 1,
     wetness: 0.62, targetWetness: 0.62, wetnessModeIndex: 1, timeOfDay: 17.7,
     wetnessModes: [{ label: 'DRY', target: 0.06 }, { label: 'DAMP', target: 0.62 }, { label: 'PUDDLES', target: 0.96 }],
-    wetUniforms: { uSunDir: { value: new THREE.Vector3(-0.78, 0.24, -0.57).normalize() } },
+    wetUniforms: { uSunDir: { value: new THREE.Vector3(-0.78, 0.24, -0.57).normalize() },
+      uWetness: { value: 0.62 }, uTime: { value: 0 } },
     thunderFlash: 0, dayNightLabel: 'GOLDEN HOUR',
   };
   const sun = new THREE.DirectionalLight(0xffbd7a, 1.95);
@@ -55,41 +60,43 @@ export function createLahoreWorld(scene, data) {
   const hemi = new THREE.HemisphereLight(0xb5d9ed, 0xc39778, 0.7);
   scene.add(sun, sun.target, hemi);
   world.sunLight = sun; world.hemiLight = hemi;
+  // A fixed pool of local lights illuminates nearby surfaces without adding a
+  // light for every lamp in the city.
+  const localLights = Array.from({ length: 3 }, () => {
+    const light = new THREE.PointLight(0xffc783, 0, 19, 2); scene.add(light); return light;
+  });
+  let nextLightUpdate = -1;
   scene.fog = new THREE.FogExp2(0xdab49a, 0.0015);
   scene.background = new THREE.Color(0xdab49a);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(440, 24, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { sunDir: world.wetUniforms.uSunDir, night: { value: 0 } },
+    uniforms: { sunDir: world.wetUniforms.uSunDir, night: { value: 0 }, uTime: world.wetUniforms.uTime,
+      uWetness: world.wetUniforms.uWetness, uClouds: { value: 1 } },
     vertexShader: `varying vec3 dir; void main(){ dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `varying vec3 dir; uniform vec3 sunDir; uniform float night;
+      uniform float uTime; uniform float uWetness; uniform float uClouds;
+      ${SKY_CLOUD_GLSL}
       void main(){ vec3 d=normalize(dir); float h=clamp(d.y,0.0,1.0);
       vec3 c=mix(vec3(0.95,0.62,0.39),vec3(0.12,0.40,0.72),smoothstep(0.0,0.8,h));
       c+=vec3(1.0,0.72,0.4)*pow(max(dot(d,sunDir),0.0),35.0)*0.7;
+      float cloud = uClouds > 0.0 ? skyClouds(d, uTime) * uClouds : 0.0;
+      c=mix(c, mix(vec3(1.0,0.82,0.67),vec3(0.53,0.55,0.63),uWetness),cloud*(0.32+uWetness*0.3));
       c=mix(c,mix(vec3(0.045,0.06,0.12),vec3(0.008,0.015,0.04),h),night);
       gl_FragColor=vec4(c,1.0); }`
   }));
   scene.add(sky);
   world.skyMesh = sky;
+  world.environmentTarget = bakeCityEnvironment(scene, renderer);
+  const groundMap = createRoadSurfaceMaps().map.clone();
+  groundMap.repeat.set(3000 / 16, 3000 / 16);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000),
-    new THREE.MeshStandardMaterial({ color: 0xa39b87, roughness: 1 }));
+    new THREE.MeshStandardMaterial({ color: 0xc3b49b, map: groundMap, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.12; ground.receiveShadow = true; scene.add(ground);
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x58616a, map: createAsphaltTexture(), roughness: 0.7, metalness: 0.12, side: THREE.DoubleSide });
-  const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xb2a796, roughness: 0.9, side: THREE.DoubleSide });
+  const roadSurface = createCityRoadMaterial(), roadMat = roadSurface.material;
+  const sidewalkMat = createPavingMaterial();
   const markingMat = new THREE.MeshStandardMaterial({ color: 0xd7cda8, side: THREE.DoubleSide });
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0x89867f, roughness: 0.95, side: THREE.DoubleSide });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x807a70, roughness: 0.95 });
-  const facadeCanvas = document.createElement('canvas');
-  facadeCanvas.width = 128; facadeCanvas.height = 128;
-  const ctx = facadeCanvas.getContext('2d');
-  ctx.fillStyle = '#e1d9c8'; ctx.fillRect(0, 0, 128, 128);
-  for (let y = 8; y < 128; y += 32) for (let x = 8; x < 128; x += 28) {
-    ctx.fillStyle = '#637782'; ctx.fillRect(x, y, 16, 18);
-    ctx.fillStyle = '#a1b3b5'; ctx.fillRect(x + 2, y + 2, 5, 14);
-    ctx.fillStyle = '#b7a995'; ctx.fillRect(x - 2, y + 18, 20, 3);
-  }
-  const facade = new THREE.CanvasTexture(facadeCanvas);
-  facade.colorSpace = THREE.SRGBColorSpace;
-  const buildingMat = new THREE.MeshStandardMaterial({ map: facade, roughness: 0.85 });
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const heritageMat = new THREE.MeshStandardMaterial({ color: 0xb47b58, roughness: 0.9 });
   const tiles = new Map();
@@ -102,6 +109,8 @@ export function createLahoreWorld(scene, data) {
     const group = new THREE.Group(), owned = [], colliders = [], models = [];
     const x0 = tx * TILE, z0 = tz * TILE;
     const local = map.nearby(x0 + TILE / 2, z0 + TILE / 2, TILE);
+    const parked = parking(tx, tz, TILE, local);
+    group.add(parked.group); colliders.push(...parked.colliders);
     const streetDetails = details.makeTile(tx, tz, TILE, map, local);
     group.add(streetDetails.group);
     for (const island of map.roundabouts) if (Math.floor(island.x / TILE) === tx && Math.floor(island.z / TILE) === tz)
@@ -189,10 +198,18 @@ export function createLahoreWorld(scene, data) {
       b.points.forEach(([x, z], i) => i ? shape.lineTo(x, -z) : shape.moveTo(x, -z)); shape.closePath();
       const geo = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
       geo.rotateX(-Math.PI / 2); owned.push(geo);
-      const mesh = new THREE.Mesh(geo, heritageMat); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+      const pos = geo.getAttribute('position'), normal = geo.getAttribute('normal'), uv = geo.getAttribute('uv');
+      for (let i = 0; i < pos.count; i++) {
+        const horizontal = Math.abs(normal.getX(i)) > Math.abs(normal.getZ(i)) ? pos.getZ(i) : pos.getX(i);
+        uv.setXY(i, horizontal / 12, pos.getY(i) / 12);
+      }
+      const walled = map.project(31.59, 74.315);
+      const historic = Math.hypot(b.minX - walled.x, b.minZ - walled.z) < 2000;
+      const mesh = new THREE.Mesh(geo, [historic ? heritageMat : roofMat, facades.materials[historic ? 'heritage' : 'commercial']]);
+      mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
       colliders.push({ ...b, maxY: b.height });
     }
-    const matrices = [], colors = [], roofs = [];
+    const matrices = [], colors = [], styles = [], roofs = [];
     const palette = [0xc6a988, 0xd1bd9f, 0xb78b75, 0xc4b7a3, 0xb1aca0, 0xd4c6b1];
     const matrix = new THREE.Matrix4(), q = new THREE.Quaternion();
     for (let gx = 0; gx < 10; gx++) for (let gz = 0; gz < 10; gz++) {
@@ -217,18 +234,24 @@ export function createLahoreWorld(scene, data) {
       const district = map.districts.reduce((best, p) =>
         Math.hypot(p.center.x - x, p.center.z - z) < Math.hypot(best.center.x - x, best.center.z - z) ? p : best);
       const floors = district.type === 'commercial' ? 10 : district.type === 'heritage' ? 3 : 6;
+      if (random(ix, iz, 9) < 0.045) { buildingTile.park(x, z, w, d); continue; }
       const h = 4 + Math.floor(random(ix, iz, 4) ** 2 * floors) * 3;
       matrix.compose(new THREE.Vector3(x, h / 2, z), q, new THREE.Vector3(w, h, d));
       matrices.push(matrix.clone()); colors.push(new THREE.Color(palette[Math.floor(random(ix, iz, 5) * palette.length)]));
+      styles.push(district.type === 'heritage' ? 'heritage' : district.type === 'residential' ? 'residential' : 'commercial');
       matrix.compose(new THREE.Vector3(x, h + 0.12, z), q, new THREE.Vector3(w + 0.25, 0.24, d + 0.25));
       roofs.push(matrix.clone());
       if (roadPoint) buildingTile.building(x, z, w, d, h + 0.24, roadPoint.x, roadPoint.z, district.type, random(ix, iz, 6));
       colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, maxY: h });
     }
     if (matrices.length) {
-      const buildings = new THREE.InstancedMesh(boxGeo, buildingMat, matrices.length);
-      matrices.forEach((m, i) => { buildings.setMatrixAt(i, m); buildings.setColorAt(i, colors[i]); });
-      buildings.castShadow = true; buildings.receiveShadow = true; group.add(buildings);
+      for (const [style, material] of Object.entries(facades.materials)) {
+        const ids = styles.map((s, i) => s === style ? i : -1).filter(i => i >= 0);
+        if (!ids.length) continue;
+        const buildings = new THREE.InstancedMesh(boxGeo, material, ids.length);
+        ids.forEach((id, i) => { buildings.setMatrixAt(i, matrices[id]); buildings.setColorAt(i, colors[id]); });
+        buildings.castShadow = true; buildings.receiveShadow = true; group.add(buildings);
+      }
       const roof = new THREE.InstancedMesh(boxGeo, roofMat, roofs.length);
       roofs.forEach((m, i) => roof.setMatrixAt(i, m)); group.add(roof);
     }
@@ -310,11 +333,27 @@ export function createLahoreWorld(scene, data) {
   };
   world.update = (dt, elapsed, focus) => {
     if (!focus) return;
+    world.wetUniforms.uTime.value = elapsed;
+    world.wetUniforms.uWetness.value = world.wetness;
     stream(focus);
     world.cityElapsed = elapsed;
     const dn = dayNight.update(world.timeOfDay);
-    details.updateNight(dn.night);
+    facades.updateNight(dn.night);
+    buildingDetails.updateNight(dn.night);
+    details.updateNight(dn.night, world.wetness);
+    if (dn.night > 0 && (elapsed >= nextLightUpdate || elapsed < nextLightUpdate - 0.5)) {
+      const lamps = [...tiles.values()].flatMap(t => t.streetDetails.lamps)
+        .sort((a, b) => Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z));
+      localLights.forEach((light, i) => {
+        const lamp = lamps[i];
+        if (lamp) light.position.set(lamp.x, lamp.y - 0.2, lamp.z);
+        light.intensity = lamp ? dn.night * 85 : 0;
+      });
+      nextLightUpdate = elapsed + 0.4;
+    }
+    if (dn.night === 0) localLights.forEach(light => { light.intensity = 0; });
     for (const tile of tiles.values()) {
+      for (const model of tile.models) model.updateNight(dn.night);
       tile.streetDetails.group.visible = Math.hypot(tile.centerX - focus.x, tile.centerZ - focus.z) < (world.detailDistance || 105) + TILE * 0.72;
       tile.buildingGroup.visible = tile.streetDetails.group.visible;
       if (tile.streetDetails.group.visible) tile.streetDetails.update(elapsed);
@@ -328,8 +367,10 @@ export function createLahoreWorld(scene, data) {
     hemi.color.copy(dn.skyColor); hemi.groundColor.copy(dn.groundColor); hemi.intensity = dn.hemiIntensity * 1.65;
     sky.position.set(focus.x, 0, focus.z); sky.material.uniforms.night.value = dn.night;
     ground.position.x = focus.x; ground.position.z = focus.z;
+    groundMap.offset.set(focus.x / 16, -focus.z / 16);
     scene.background.copy(dn.skyColor); scene.fog.color.copy(dn.skyColor);
-    roadMat.roughness = 0.9 - world.wetness * 0.55;
+    roadSurface.update(world.wetness);
+    if (scene.environment) scene.environmentIntensity = 0.72 - dn.night * 0.38;
   };
   const spawn = world.waypoints[0];
   world.update(0, 0, spawn);

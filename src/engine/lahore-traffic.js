@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildTrafficCarMesh } from './traffic.js';
+import { buildCityTrafficVehicle } from './city-vehicles.js';
 import { signalIsGreen } from './lahore-street-details.js';
 
 export function createLahoreTraffic(scene, world) {
@@ -9,6 +9,9 @@ export function createLahoreTraffic(scene, world) {
     { type: 'rickshaw', len: 2.6, w: 1.38, h: 0.76, cabH: 0.98, cabL: 1.85 },
     { type: 'suv', len: 4.9, w: 2.08, h: 0.96, cabH: 0.74, cabL: 3.1 },
     { type: 'bus', len: 9.2, w: 2.4, h: 2.5, cabH: 0, cabL: 0 },
+    { type: 'taxi', len: 4.6, w: 1.96, h: 0.78, cabH: 0.62, cabL: 2.5 },
+    { type: 'van', len: 4.5, w: 1.9, h: 1.9, cabH: 0, cabL: 0 },
+    { type: 'bike', len: 1.8, w: 0.7, h: 1.5, cabH: 0, cabL: 0 },
   ];
   const colors = [0x347c90, 0x1da06c, 0xc5b6a0, 0x258b75, 0xb65343];
   const connected = new Set(map.component);
@@ -16,7 +19,7 @@ export function createLahoreTraffic(scene, world) {
   const edgeKey = (a, b) => a < b ? a + ',' + b : b + ',' + a;
   for (const s of map.segments) widths.set(edgeKey(s.ai, s.bi), s.width);
   for (let i = 0; i < 24; i++) {
-    const spec = types[i % types.length], mesh = buildTrafficCarMesh(colors[i % colors.length], spec);
+    const spec = types[i % types.length], mesh = buildCityTrafficVehicle(spec.type === 'taxi' ? 0xd5a938 : colors[i % colors.length], spec);
     mesh.group.visible = false; scene.add(mesh.group);
     cars.push({ type: spec.type, halfLen: spec.len / 2, halfW: spec.w / 2, mesh,
       pos: new THREE.Vector3(), heading: 0, speed: 0, from: -1, to: -1, t: 0, bumpVel: new THREE.Vector3() });
@@ -45,12 +48,22 @@ export function createLahoreTraffic(scene, world) {
         const remaining = Math.max(0, length * (1 - car.t) - car.halfLen - 5);
         target = Math.min(target, Math.sqrt(2 * 3.5 * remaining));
       }
+      for (const obstacle of world.getCollidersNear?.(car.pos.x, car.pos.z, 18) || []) {
+        if (!obstacle.parked) continue;
+        const ox = (obstacle.minX + obstacle.maxX) / 2 - car.pos.x;
+        const oz = (obstacle.minZ + obstacle.maxZ) / 2 - car.pos.z;
+        const forward = ox * Math.sin(car.heading) + oz * Math.cos(car.heading);
+        const side = Math.abs(ox * Math.cos(car.heading) - oz * Math.sin(car.heading));
+        if (forward > 0 && side < car.halfW + 1.2)
+          target = Math.min(target, Math.sqrt(7 * Math.max(0, forward - car.halfLen - 3)));
+      }
       for (const other of cars) {
         if (other === car || other.from < 0) continue;
         const dx = other.pos.x - car.pos.x, dz = other.pos.z - car.pos.z;
         const forward = dx * Math.sin(car.heading) + dz * Math.cos(car.heading);
         const side = Math.abs(dx * Math.cos(car.heading) - dz * Math.sin(car.heading));
-        if (forward > 0 && forward < car.halfLen + other.halfLen + 8 && side < car.halfW + other.halfW + 0.3) target = 0;
+        if (forward > 0 && side < car.halfW + other.halfW + 0.3)
+          target = Math.min(target, Math.sqrt(7 * Math.max(0, forward - car.halfLen - other.halfLen - 3)));
       }
       car.speed = THREE.MathUtils.lerp(car.speed, target, Math.min(1, dt * 2));
       car.t += car.speed * dt / Math.max(0.1, length);

@@ -78,15 +78,15 @@ export function createDayNightCycle(world) {
     // Hemisphere sky/ground colours
     const skyColor = new THREE.Color().lerpColors(
       new THREE.Color(0x7cc4e8),
-      new THREE.Color(0x0a0e1a),
+      new THREE.Color(0x405574),
       night
     );
     const groundColor = new THREE.Color().lerpColors(
       new THREE.Color(0xd88255),
-      new THREE.Color(0x0a0810),
+      new THREE.Color(0x364052),
       night
     );
-    const hemiIntensity = THREE.MathUtils.lerp(0.75, 0.12, night);
+    const hemiIntensity = THREE.MathUtils.lerp(0.75, 0.48, night);
 
     return {
       night,

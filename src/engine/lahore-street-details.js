@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createContactMaterial } from './visual-surfaces.js';
 
 const hash = (x, z, salt = 0) => {
   const n = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453;
@@ -45,6 +46,14 @@ export function findRoundaboutIslands(map) {
 }
 
 export function createCityDetails() {
+  const poolCanvas = document.createElement('canvas'); poolCanvas.width = poolCanvas.height = 128;
+  const poolCtx = poolCanvas.getContext('2d');
+  const gradient = poolCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, 'rgba(255,207,133,0.65)');
+  gradient.addColorStop(0.45, 'rgba(255,185,90,0.25)');
+  gradient.addColorStop(1, 'rgba(255,170,70,0)');
+  poolCtx.fillStyle = gradient; poolCtx.fillRect(0, 0, 128, 128);
+  const poolMap = new THREE.CanvasTexture(poolCanvas); poolMap.colorSpace = THREE.SRGBColorSpace;
   const geometries = {
     box: new THREE.BoxGeometry(1, 1, 1),
     pole: new THREE.CylinderGeometry(0.09, 0.14, 1, 6),
@@ -53,16 +62,23 @@ export function createCityDetails() {
     bulb: new THREE.SphereGeometry(1, 6, 4),
     plane: new THREE.PlaneGeometry(1, 1),
     disc: new THREE.CylinderGeometry(1, 1, 1, 24),
+    pool: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   };
   const materials = {
     metal: new THREE.MeshStandardMaterial({ color: 0x59636a, roughness: 0.65 }),
     paint: new THREE.MeshStandardMaterial({ color: 0xd7d2ba, roughness: 0.9 }),
     bark: new THREE.MeshStandardMaterial({ color: 0x71523a }),
-    leaf: new THREE.MeshStandardMaterial({ color: 0x52774b, flatShading: true }),
+    leaf: new THREE.MeshStandardMaterial({ color: 0x52774b, roughness: 1 }),
+    leafLight: new THREE.MeshStandardMaterial({ color: 0x718b50, roughness: 1 }),
+    contact: createContactMaterial(),
     curb: new THREE.MeshStandardMaterial({ color: 0xb1aa99 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xffe1aa, emissive: 0xffb95e }),
     black: new THREE.MeshStandardMaterial({ color: 0x24292b }),
     signal: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    pool: new THREE.MeshBasicMaterial({ map: poolMap, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+    reflection: new THREE.MeshBasicMaterial({ map: poolMap, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
   };
   const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const signs = new Map();
@@ -77,12 +93,13 @@ export function createCityDetails() {
     ctx.fillText(name, 128, 32, 238);
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
     const key = 'sign' + signs.size;
-    materials[key] = new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide });
+    materials[key] = new THREE.MeshStandardMaterial({ map: texture, emissiveMap: texture,
+      emissive: 0xffffff, emissiveIntensity: 0, side: THREE.DoubleSide });
     signs.set(name, key); return key;
   }
   const position = new THREE.Vector3(), scale = new THREE.Vector3();
   function makeTile(tx, tz, size, map, segments) {
-    const group = new THREE.Group(), batches = new Map(), signals = [];
+    const group = new THREE.Group(), batches = new Map(), signals = [], lamps = [];
     function add(geometry, material, x, y, z, w, h, d, angle = 0, signal = null) {
       const key = geometry + ':' + material;
       if (!batches.has(key)) batches.set(key, []);
@@ -109,6 +126,14 @@ export function createCityDetails() {
       const x = (s.a.x + s.b.x) / 2, z = (s.a.z + s.b.z) / 2;
       if (s.bridge) {
         const h = map.heightAt(s, x, z);
+        const dx = s.b.x - s.a.x, dz = s.b.z - s.a.z, len = Math.hypot(dx, dz);
+        if (h > 0.8 && len > 0.1 && inTile(x, z)) {
+          const angle = Math.atan2(dx, dz), nx = dz / len, nz = -dx / len;
+          for (const side of [-1, 1]) {
+            const offset = side * (s.width / 2 + 1.5);
+            add('box', 'metal', x + nx * offset, h + 0.65, z + nz * offset, 0.12, 0.18, len + 0.1, angle);
+          }
+        }
         const belowRoad = segments.some(g => {
           if (g.bridge) return false;
           const dx = g.b.x - g.a.x, dz = g.b.z - g.a.z;
@@ -119,7 +144,7 @@ export function createCityDetails() {
           add('pole', 'metal', x, h / 2 - 0.35, z, 8, h - 0.7, 8);
         continue;
       }
-      if (!inTile(x, z) || s.width < 9 || hash(x, z, 1) > 0.32) continue;
+      if (!inTile(x, z) || hash(x, z, 1) > (s.width < 9 ? 0.075 : 0.32)) continue;
       const dx = s.b.x - s.a.x, dz = s.b.z - s.a.z, len = Math.hypot(dx, dz);
       if (len < 0.1) continue;
       const side = hash(x, z, 2) < 0.5 ? -1 : 1;
@@ -129,6 +154,10 @@ export function createCityDetails() {
       add('pole', 'metal', px, 3.1, pz, 1, 6.2, 1);
       add('box', 'metal', px - nx * 0.65, 6.15, pz - nz * 0.65, 0.16, 0.16, 1.5, angle);
       add('box', 'lamp', px - nx * 1.25, 6.05, pz - nz * 1.25, 0.45, 0.15, 0.85, angle);
+      const lampX = px - nx * 1.25, lampZ = pz - nz * 1.25;
+      lamps.push({ x: lampX, y: 6, z: lampZ });
+      add('pool', 'pool', lampX, 0.085, lampZ, 12, 1, 12);
+      add('pool', 'reflection', lampX - nx * 2.2, 0.078, lampZ - nz * 2.2, 1.8, 1, 9, angle);
       if (s.name && hash(x, z, 8) < 0.2) {
         const sign = signMaterial(s.name);
         if (sign) add('plane', sign, px - nx * 0.16, 3.2, pz - nz * 0.16, 2.8, 0.7, 1, angle + Math.PI);
@@ -136,7 +165,17 @@ export function createCityDetails() {
       if (hash(x, z, 3) < 0.55) {
         const treeX = x - nx * (s.width / 2 + 1.4), treeZ = z - nz * (s.width / 2 + 1.4);
         add('trunk', 'bark', treeX, 1.7, treeZ, 1, 3.4, 1);
-        add('crown', 'leaf', treeX, 4.1, treeZ, 2.1, 2.4, 2.1);
+        add('crown', 'leaf', treeX, 4.3, treeZ, 1.65, 2.0, 1.65);
+        add('crown', 'leafLight', treeX + 0.95, 4.2, treeZ + 0.4, 1.15, 1.4, 1.2);
+        add('crown', 'leaf', treeX - 0.8, 4.0, treeZ - 0.7, 1.25, 1.5, 1.3);
+        add('pool', 'contact', treeX, 0.006, treeZ, 5.5, 1, 5.5);
+      }
+      if (s.kind === 'primary' && hash(x, z, 11) < 0.07) {
+        const bx = px + nx * 2, bz = pz + nz * 2;
+        add('box', 'metal', bx, 2.55, bz, 3.8, 0.18, 1.8, angle);
+        add('box', 'metal', bx, 1.25, bz, 0.12, 2.5, 0.12);
+        add('box', 'metal', bx + Math.cos(angle) * 1.6, 1.25, bz - Math.sin(angle) * 1.6, 0.12, 2.5, 0.12);
+        add('box', 'black', bx, 0.55, bz, 2.6, 0.18, 0.6, angle);
       }
     }
     for (const [id, approaches] of junctions) {
@@ -174,7 +213,14 @@ export function createCityDetails() {
       }
     }
     update(0);
-    return { group, update, dispose() { group.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); } };
+    return { group, update, lamps, dispose() { group.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); } };
   }
-  return { makeTile, updateNight(night) { materials.lamp.emissiveIntensity = 0.08 + night * 2; } };
+  return { makeTile, updateNight(night, wetness = 0) {
+    materials.lamp.emissiveIntensity = 0.08 + night * 3;
+    materials.pool.opacity = night * 0.8;
+    materials.pool.visible = night > 0.01;
+    materials.reflection.opacity = night * wetness * 0.48;
+    materials.reflection.visible = night * wetness > 0.01;
+    for (const key of signs.values()) materials[key].emissiveIntensity = night * 0.55;
+  } };
 }

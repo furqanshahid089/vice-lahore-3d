@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ROAD_LAYOUT } from './world.js';
+import { createAlloyMap, createContactMaterial } from './visual-surfaces.js';
 
 /**
  * Spline-Based Road & Intersection Traffic Manager
@@ -351,7 +352,7 @@ export function buildTrafficCarMesh(color, spec) {
   });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.55, metalness: 0.4 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x12151a, roughness: 0.85 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e4, metalness: 0.9, roughness: 0.18 });
+  const rimMat = new THREE.MeshStandardMaterial({ map: createAlloyMap(), color: 0xd0d8e4, metalness: 0.78, roughness: 0.24 });
   const headMat = new THREE.MeshStandardMaterial({ color: 0xfff8e6, emissive: 0xffd99c, emissiveIntensity: 1.5 });
   const brakeMat = new THREE.MeshStandardMaterial({ color: 0xff3b47, emissive: 0xff2235, emissiveIntensity: 1.3 });
 
@@ -400,6 +401,22 @@ export function buildTrafficCarMesh(color, spec) {
   cabin.castShadow = true;
   group.add(cabin);
 
+  // Window pillars, door mirrors and handles make the silhouette readable at street level.
+  const pillarGeo = new THREE.BoxGeometry(0.055, spec.cabH * 0.83, 0.09);
+  const mirrorGeo = new THREE.BoxGeometry(0.19, 0.11, 0.22);
+  const handleGeo = new THREE.BoxGeometry(0.045, 0.045, 0.22);
+  for (const side of [-1, 1]) {
+    const pillar = new THREE.Mesh(pillarGeo, trimMat);
+    pillar.position.set(side * spec.w * 0.36, 0.38 + spec.h + spec.cabH * 0.43, -0.18);
+    group.add(pillar);
+    const mirror = new THREE.Mesh(mirrorGeo, paintMat);
+    mirror.position.set(side * spec.w * 0.53, 0.38 + spec.h + 0.09, spec.cabL * 0.28 - 0.14);
+    group.add(mirror);
+    const handle = new THREE.Mesh(handleGeo, rimMat);
+    handle.position.set(side * spec.w * 0.51, 0.36 + spec.h - 0.08, -0.37);
+    group.add(handle);
+  }
+
   // Dark grille + LED lightbar blades
   const grille = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.6, 0.2, 0.08), trimMat);
   grille.position.set(0, 0.56, halfL + 0.12);
@@ -417,7 +434,7 @@ export function buildTrafficCarMesh(color, spec) {
   // Grounded contact shadow beneath AI car
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(spec.w + 0.5, spec.len + 0.5),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false })
+    createContactMaterial()
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.025;
@@ -439,5 +456,5 @@ export function buildTrafficCarMesh(color, spec) {
     wheels.push(w);
   });
 
-  return { group, wheels, headMat, brakeMat };
+  return { group, wheels, headMat, brakeMat, paintMat, rimMat };
 }

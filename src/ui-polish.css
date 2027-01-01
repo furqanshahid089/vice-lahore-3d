@@ -1,0 +1,222 @@
+/* Shared surfaces and interaction states */
+:root {
+  --ui-surface: rgba(12, 20, 28, .88);
+  --ui-line: rgba(190, 217, 228, .19);
+  --ui-soft: #b4c4ce;
+  --ui-radius: 14px;
+}
+button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}
+
+/* Cinematic title screen */
+.start-overlay {
+  padding: clamp(24px, 4.8vw, 80px);
+  background:
+    linear-gradient(90deg, rgba(6, 12, 20, .88), rgba(6, 12, 20, .53) 39%, rgba(6, 12, 20, .08) 80%),
+    linear-gradient(0deg, rgba(6, 12, 20, .86), transparent 58%),
+    linear-gradient(180deg, rgba(6, 12, 20, .5), transparent 24%);
+}
+.hero-masthead {
+  position: absolute;
+  top: clamp(24px, 3.5vw, 54px);
+  left: clamp(24px, 4.8vw, 80px);
+  right: clamp(24px, 4.8vw, 80px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(224, 238, 245, .22);
+}
+.hero-brand { display: flex; align-items: center; gap: 11px; font-weight: 700; font-size: 12px; letter-spacing: .15em; }
+.brand-mark {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border: 1px solid rgba(255, 126, 106, .7); border-radius: 12px;
+  background: linear-gradient(145deg, rgba(255, 111, 91, .25), rgba(17, 28, 37, .75));
+  color: #ff9a83; font: 800 17px var(--f-display); letter-spacing: -.06em;
+}
+.hero-brand small { display: block; margin-top: 3px; color: var(--ui-soft); font-size: 9px; letter-spacing: .2em; }
+.hero-edition {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border: 1px solid var(--ui-line); border-radius: 30px;
+  background: rgba(12, 20, 28, .52); color: #d9e5eb;
+  font: 700 10px var(--f-ui); letter-spacing: .16em;
+}
+.hero-edition i, .hero-dot {
+  width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--teal);
+}
+.hero-content { position: relative; gap: clamp(12px, 1.4vw, 22px); max-width: min(650px, 64vw); }
+.hero-badge {
+  clip-path: none; border: 1px solid var(--ui-line); border-radius: 30px;
+  background: rgba(12, 20, 28, .64); padding: 8px 13px;
+  color: #d4e3e9; font-size: 10px; letter-spacing: .13em;
+}
+.hero-title { line-height: .86; gap: .06em; }
+.title-vice, .title-lahore {
+  font-size: clamp(68px, 9.4vw, 150px);
+  letter-spacing: -.045em;
+  text-shadow: 0 4px 28px rgba(0, 0, 0, .46);
+}
+.title-lahore {
+  color: #ff866f;
+  background: linear-gradient(110deg, #ffb49a 0%, #ff806b 48%, #f15368 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; text-shadow: none;
+}
+.hero-tagline { color: #d1dce2; font-size: clamp(12px, 1.1vw, 16px); line-height: 1.55; letter-spacing: .01em; }
+.hero-btns { gap: 10px; margin-top: 2px; }
+.btn-primary, .btn-secondary {
+  clip-path: none; border-radius: 12px; min-height: 50px;
+  padding: 0 22px; font: 700 12px var(--f-ui); letter-spacing: .07em;
+  transition: transform .18s ease, background .18s ease, border-color .18s ease;
+}
+.btn-primary {
+  background: linear-gradient(125deg, #ffab8c, #ff765f);
+  color: #231615; border: 1px solid #ffb29c;
+  box-shadow: 0 8px 26px rgba(255, 100, 76, .22);
+}
+.btn-primary:hover { background: linear-gradient(125deg, #ffc0a7, #ff8b75); }
+.btn-primary span { font-size: 18px; }
+.btn-secondary { border: 1px solid rgba(210, 229, 237, .35); background: rgba(15, 24, 33, .76); box-shadow: none; }
+.btn-secondary:hover { background: rgba(31, 48, 57, .92); border-color: var(--teal); }
+.hero-keys { gap: 8px 14px; color: #c0cdd5; }
+.hero-keys kbd { background: rgba(13, 23, 32, .75); border: 1px solid var(--ui-line); border-radius: 5px; height: 21px; }
+.hero-side-panel {
+  width: clamp(210px, 19vw, 290px); min-width: 0;
+  padding: 16px 18px 18px; gap: 6px; clip-path: none;
+  border: 1px solid var(--ui-line); border-radius: 18px;
+  background: linear-gradient(155deg, rgba(24, 39, 48, .83), rgba(10, 19, 28, .9));
+  box-shadow: 0 14px 45px rgba(0, 0, 0, .24);
+  backdrop-filter: blur(12px);
+}
+.city-art {
+  margin: -2px -3px 8px; padding: 4px 3px 8px;
+  border-bottom: 1px solid var(--ui-line);
+  background: radial-gradient(ellipse at 50% 70%, rgba(255, 123, 94, .18), transparent 70%);
+}
+.city-art svg { display: block; width: 100%; stroke: #ff9a80; stroke-width: 1.35; stroke-linejoin: round; }
+.hero-side-panel .ss-label { color: #78d9c8; font: 700 9px var(--f-ui); letter-spacing: .16em; }
+.hero-side-panel .ss-value { font: 700 20px var(--f-ui); letter-spacing: -.04em; }
+.city-locations { display: grid; margin-top: 7px; }
+.city-locations span { display: flex; align-items: center; gap: 12px; padding: 7px 0; color: #82a5ae; font: 600 10px var(--f-ui); }
+.city-locations span + span { border-top: 1px solid rgba(190, 217, 228, .1); }
+.city-locations b { font: 500 12px var(--f-ui); color: #d5e1e6; }
+
+/* Consistent HUD cards and quick actions */
+.loc-card, .cash-block, .weapon-block, .speedo-cluster, .vitals-panel, .radio-deck,
+.mission-banner, .state-pill, .drift-badge, .panel-drawer {
+  clip-path: none; border-radius: var(--ui-radius);
+  border-color: var(--ui-line); background-color: var(--ui-surface);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .23);
+}
+.loc-card { border-left: 3px solid #ff826e; padding: 11px 13px; }
+.loc-coords { color: #a9c0ca; letter-spacing: .06em; }
+.chip, .gear-badge { border-radius: 6px; }
+.chip-btn:hover, .util-btn:hover, .radio-deck:hover { border-color: var(--teal); }
+.radar-shell { clip-path: none; border-radius: 18px; border: 1px solid var(--ui-line); }
+.ct { border-color: #85decc; opacity: .8; }
+.speedo-cluster { border-right: 3px solid #ff826e; }
+.vitals-panel { border-left: 3px solid #54d6be; }
+.hud-root .settings-shortcut, .hud-root .atlas-shortcut {
+  top: var(--pad); height: 32px; padding: 0 10px;
+  clip-path: none; border-radius: 9px; border: 1px solid var(--ui-line);
+  background: var(--ui-surface); color: #d3e1e7;
+  font: 700 10px var(--f-ui); letter-spacing: .06em;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.hud-root #btn-settings { right: var(--pad); width: 88px; }
+.hud-root .collection-shortcut { right: calc(var(--pad) + 96px); width: 106px; }
+.hud-root .atlas-shortcut { right: calc(var(--pad) + 210px); width: 118px; }
+.hud-root .settings-shortcut:hover, .hud-root .atlas-shortcut:hover { color: var(--teal); border-color: var(--teal); }
+.hz-top-right { top: calc(var(--pad) + 43px); }
+.compass-meta, .compass-window { border-radius: 0 0 8px 8px; }
+.compass-meta { clip-path: none; }
+
+/* Dialogs and secondary screens */
+.settings-panel, .collection-panel, .atlas-panel { background: rgba(4, 10, 17, .72); }
+.settings-card, .collection-card, .atlas-card, .panel-drawer, .phone-chrome {
+  clip-path: none; border: 1px solid var(--ui-line); border-radius: 18px;
+  background: linear-gradient(145deg, #192733, #101a24);
+  color: #edf4f6; box-shadow: 0 22px 70px rgba(0, 0, 0, .48);
+}
+.settings-card { width: min(400px, calc(100vw - 28px)); min-width: 0; padding: 22px; gap: 13px; }
+.settings-heading h2, .collection-card h2, .atlas-card h2 {
+  font-family: var(--f-ui); font-size: 21px; font-weight: 700;
+  letter-spacing: -.035em; color: #eff6f7; text-transform: none;
+}
+.settings-card label { justify-content: space-between; color: #d4e0e5; }
+.settings-card label:has(input[type="checkbox"]) { justify-content: flex-start; gap: 9px; }
+.settings-card label input[type="checkbox"] { width: 16px; height: 16px; }
+.settings-card select, .atlas-card select, .interior-ui select {
+  border: 1px solid var(--ui-line); border-radius: 8px;
+  background: #20313e; color: #f0f6f8; padding: 7px 10px;
+}
+.settings-card input { accent-color: #48d6bc; }
+.settings-card button:not(#settings-close), .collection-card button, .atlas-card button,
+.phone-btn, .phone-close, .close-btn, #settings-close { border-radius: 9px; }
+.settings-card button:not(#settings-close) { padding: 10px 14px; border: 1px solid var(--ui-line); background: #24443f; }
+.settings-card button#settings-save { background: #66d6bf; color: #102721; font-weight: 700; }
+.settings-card a, .atlas-card a { color: #83dfcd; text-underline-offset: 3px; }
+.settings-card p { color: #aabdc7; line-height: 1.45; }
+.settings-card button:hover, .collection-card button:hover, .atlas-card button:hover { border-color: var(--teal); }
+#settings-close, .map-close-btn, .close-btn { width: 32px; height: 32px; font-size: 22px; line-height: 1; }
+.garage-options { border-radius: 10px; }
+.phone-ui { width: min(380px, calc(100vw - 28px)); }
+.phone-body { max-height: 68vh; overflow-y: auto; }
+.phone-btn { background: rgba(255, 255, 255, .055); }
+.collection-card, .atlas-card { width: min(900px, calc(100vw - 24px)); }
+.collection-item, .collection-issue { border-radius: 12px; background: #20313d; }
+.atlas-card header small, .collection-card small { color: #7cddcc; letter-spacing: .12em; }
+.fullmap-screen { background: #101a24; }
+.fullmap-header { border-color: var(--ui-line); }
+
+@media (max-width: 800px) {
+  .hero-side-panel { display: none; }
+  .hero-content { max-width: 100%; }
+  .start-overlay { padding: 24px; }
+  .hero-masthead { left: 24px; right: 24px; top: 24px; }
+  .title-vice, .title-lahore { font-size: clamp(56px, 12vw, 94px); }
+  .hero-keys { display: none; }
+  .hud-root .collection-shortcut { display: inline-flex; }
+  .hz-top-left { top: calc(var(--pad) + 42px); }
+  .hz-top-right { top: calc(var(--pad) + 84px); }
+  .hz-top-center { top: calc(var(--pad) + 135px); }
+  .compass-bar { display: none; }
+  .loc-card { min-width: 0; max-width: min(245px, 57vw); padding: 7px 9px; gap: 5px; }
+  .loc-name { white-space: normal; font-size: 10px; }
+  .loc-coords { font-size: 8px; }
+  .speed-sign { width: 28px; height: 30px; font-size: 13px; }
+  .hz-bottom-left { width: clamp(110px, 23vw, 170px); bottom: calc(var(--pad) + 110px); }
+  .vitals-panel { padding: 5px; gap: 3px; }
+  .vital-row { grid-template-columns: 15px 1fr 23px; gap: 3px; }
+  .hz-bottom-right { bottom: calc(var(--pad) + 110px); }
+  .speedo-cluster { padding: 5px 8px; gap: 5px; }
+  .tach-wrap { width: 86px; height: 62px; }
+  .speed-num { font-size: 30px; }
+  .car-diag { padding-right: 5px; }
+  .car-wire { height: 36px; width: 22px; }
+  .radio-deck { display: none; }
+  .panel-drawer { max-height: 85vh; overflow-y: auto; }
+}
+@media (max-width: 420px) {
+  .hero-edition { font-size: 8px; padding: 7px; }
+  .hero-brand { gap: 7px; font-size: 10px; }
+  .hero-badge { font-size: 8px; letter-spacing: .06em; }
+  .hero-btns { flex-direction: column; align-items: stretch; }
+  .btn-primary, .btn-secondary { justify-content: center; }
+  .hud-root #btn-settings { width: 74px; }
+  .hud-root .collection-shortcut { right: calc(var(--pad) + 80px); width: 92px; }
+  .hud-root .atlas-shortcut { right: calc(var(--pad) + 178px); width: 100px; }
+  .hud-root .settings-shortcut, .hud-root .atlas-shortcut { font-size: 8px; padding: 0 4px; }
+}
+@media (max-height: 500px) {
+  .hero-masthead { top: 12px; padding-bottom: 8px; }
+  .start-overlay { padding: 18px 24px; }
+  .hero-content { gap: 8px; }
+  .title-vice, .title-lahore { font-size: clamp(42px, 12vh, 76px); }
+  .hero-keys { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

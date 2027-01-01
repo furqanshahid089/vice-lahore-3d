@@ -32,7 +32,7 @@ export const DISTRICTS = [
   ['Wagah railway station', 31.58994, 74.57651, 'civic'],
 ];
 
-const WIDTH = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9, residential: 7, unclassified: 7 };
+const WIDTH = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9, residential: 7, unclassified: 7, living_street: 5 };
 const CELL = 256;
 const key = (x, z) => `${x},${z}`;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

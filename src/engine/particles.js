@@ -70,6 +70,17 @@ export function createParticleSystem(scene) {
   rainLines.frustumCulled = false;
   scene.add(rainLines);
 
+  const SPLASH_COUNT = 64;
+  const splashGeometry = new THREE.RingGeometry(0.78, 1, 16).rotateX(-Math.PI / 2);
+  const splashMaterial = new THREE.MeshBasicMaterial({ color: 0xb6cbd4, transparent: true,
+    opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const splashes = new THREE.InstancedMesh(splashGeometry, splashMaterial, SPLASH_COUNT);
+  splashes.frustumCulled = false; scene.add(splashes);
+  const splashDummy = new THREE.Object3D();
+  const splashSeeds = Array.from({ length: SPLASH_COUNT }, () => ({
+    age: Math.random(), x: 0, y: -999, z: 0,
+  }));
+
   const rainSeeds = [];
   for (let i = 0; i < RAIN_COUNT; i++) {
     rainSeeds.push({
@@ -163,7 +174,7 @@ export function createParticleSystem(scene) {
     skidCursor = (skidCursor + 1) % MAX_SKIDS;
   }
 
-  function update(dt, focusPos, wetness) {
+  function update(dt, focusPos, wetness, world) {
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const p = pool[i];
       if (!p.alive) {
@@ -194,6 +205,26 @@ export function createParticleSystem(scene) {
     // Rain visibility only when approaching puddles mode
     const rainAlpha = THREE.MathUtils.smoothstep(wetness, 0.72, 0.96) * 0.34;
     rainMat.opacity = rainAlpha;
+    rainLines.visible = rainAlpha > 0.01;
+    splashMaterial.opacity = THREE.MathUtils.smoothstep(wetness, 0.77, 0.96) * 0.32;
+    splashes.visible = splashMaterial.opacity > 0.01 && Boolean(focusPos);
+    if (splashes.visible) {
+      for (let i = 0; i < SPLASH_COUNT; i++) {
+        const seed = splashSeeds[i];
+        seed.age += dt * (1.3 + (i % 5) * 0.16);
+        if (seed.y === -999 || seed.age >= 1 || Math.hypot(seed.x - focusPos.x, seed.z - focusPos.z) > 22) {
+          seed.age %= 1;
+          seed.x = focusPos.x + (Math.random() - 0.5) * 34;
+          seed.z = focusPos.z + (Math.random() - 0.5) * 34;
+          seed.y = (world?.getSurfaceAt(seed.x, seed.z, focusPos.y)?.y ?? focusPos.y) + 0.06;
+        }
+        const radius = (0.025 + seed.age * 0.19) * Math.min(1, (1 - seed.age) * 5);
+        splashDummy.position.set(seed.x, seed.y, seed.z);
+        splashDummy.scale.set(radius, 1, radius); splashDummy.updateMatrix();
+        splashes.setMatrixAt(i, splashDummy.matrix);
+      }
+      splashes.instanceMatrix.needsUpdate = true;
+    }
     if (rainAlpha > 0.01 && focusPos) {
       for (let i = 0; i < RAIN_COUNT; i++) {
         const s = rainSeeds[i];

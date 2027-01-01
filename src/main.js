@@ -23,6 +23,15 @@ import { createCameraRig } from './camera-rig.js';
 import { loadLahoreData, createLahoreWorld } from './engine/lahore-world.js';
 import { createLahoreTraffic } from './engine/lahore-traffic.js';
 import { createLahoreAtlas } from './lahore-atlas.js';
+import { GARAGE_PAINTS, GARAGE_RIMS, readGarage, writeGarage } from './garage-options.js';
+import { WEATHER, applyAtmosphere } from './atmosphere.js';
+import { createInterior } from './interior.js';
+import { readCheckpoint } from './checkpoint.js';
+import { createCollectionHub } from './collection-hub.js';
+import { readVehicleModel, writeVehicleModel } from './vehicle-models.js';
+import { createRenderBudget } from './render-budget.js';
+import { readGalleryProgress, visitGalleryPiece } from './gallery-progress.js';
+import './ui-polish.css';
 
 const profile = loadProfile(window.localStorage);
 let settingsOpen = false;
@@ -44,6 +53,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.94;
 
 const scene = new THREE.Scene();
+const nightFill = new THREE.AmbientLight(0xa9c2e9, 0);
+scene.add(nightFill);
 const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.2, 650);
 
 const composer = new EffectComposer(renderer);
@@ -51,13 +62,18 @@ composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.18, 0.30, 0.94);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
+const renderBudget = createRenderBudget();
 
 function applyQuality() {
   const quality = QUALITY[profile.quality];
   const ratio = Math.min(window.devicePixelRatio || 1, quality.pixelRatio);
+  renderBudget.reset(ratio);
   renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = quality.shadows;
   bloomPass.enabled = quality.bloom;
+  bloomPass.strength = quality.bloomStrength;
+  const clouds = world.skyMesh?.material?.uniforms?.uClouds;
+  if (clouds) clouds.value = quality.clouds;
   composer.setPixelRatio(ratio);
   world.detailDistance = quality.detailDistance;
   const shadow = world.sunLight?.shadow;
@@ -72,17 +88,18 @@ function applyQuality() {
 // Engine Systems
 // ─────────────────────────────────────────────────────────────
 const detailedGulberg = new URLSearchParams(location.search).get('map') === 'gulberg';
-const world = detailedGulberg ? createWorld(scene, renderer) : createLahoreWorld(scene, await loadLahoreData());
+const world = detailedGulberg ? createWorld(scene, renderer) : createLahoreWorld(scene, await loadLahoreData(), renderer);
+world.wetnessModes = Object.entries(WEATHER).map(([id, w]) => ({ id, target: w.wetness, label: w.label.toUpperCase() }));
+world.wetnessModeIndex = 1;
 if (world.isCity) {
   document.title = 'Vice Lahore — City Map';
   document.querySelector('.hero-tagline').textContent = 'Gulberg · Walled City · Shalimar Gardens · Lahore Fort';
-  document.querySelectorAll('.hero-side-panel .ss-value')[1].textContent = 'LAHORE CITY';
-  document.querySelectorAll('.hero-side-panel .ss-value')[4].textContent = '24 VEHICLES';
 }
 applyQuality();
 const particles = createParticleSystem(scene);
 const traffic = world.isCity ? createLahoreTraffic(scene, world) : createTrafficManager(scene, world);
 const vehicle  = createVehicleController(scene, world, particles);
+vehicle.setModel(readVehicleModel(window.localStorage));
 const character = createCharacterController(scene, world, particles);
 let initialHeading = Math.PI;
 if (world.isCity) {
@@ -289,6 +306,44 @@ document.getElementById('settings-close').addEventListener('click', () => setSet
 const qualitySelect = document.getElementById('settings-quality');
 const routeToggle = document.getElementById('settings-route');
 const rainToggle = document.getElementById('settings-rain');
+const weatherSelect = document.getElementById('settings-weather');
+let weather = 'damp', autoWeather = false, weatherTimer = 0;
+function setWeather(value) {
+  if (!Object.hasOwn(WEATHER, value)) return;
+  weather = value;
+  world.wetnessModeIndex = world.wetnessModes.findIndex(m => m.id === weather);
+  world.targetWetness = WEATHER[weather].wetness;
+}
+const cycleWetness = world.cycleWetness;
+world.cycleWetness = () => {
+  const mode = cycleWetness();
+  weather = mode.id; autoWeather = false; weatherSelect.value = weather;
+  return mode;
+};
+weatherSelect.value = weather;
+weatherSelect.addEventListener('change', () => {
+  autoWeather = weatherSelect.value === 'auto'; weatherTimer = 0;
+  if (!autoWeather) setWeather(weatherSelect.value);
+});
+const garage = readGarage(window.localStorage);
+const paintSelect = document.getElementById('garage-paint');
+const rimSelect = document.getElementById('garage-rims');
+const spoilerToggle = document.getElementById('garage-spoiler');
+for (const [select, options, value] of [[paintSelect, GARAGE_PAINTS, garage.paint], [rimSelect, GARAGE_RIMS, garage.rims]]) {
+  for (const key of Object.keys(options)) select.add(new Option(key[0].toUpperCase() + key.slice(1), key));
+  select.value = value;
+}
+spoilerToggle.checked = garage.spoiler;
+vehicle.setCustomization(garage);
+function updateGarage() {
+  Object.assign(garage, { paint: paintSelect.value, rims: rimSelect.value, spoiler: spoilerToggle.checked });
+  vehicle.setCustomization(garage); writeGarage(window.localStorage, garage);
+}
+for (const control of [paintSelect, rimSelect, spoilerToggle]) control.addEventListener('change', updateGarage);
+document.getElementById('settings-save').addEventListener('click', () => saveProgress());
+document.getElementById('settings-showroom').addEventListener('click', () => {
+  setSettingsOpen(false); enterInterior('showroom');
+});
 qualitySelect.value = profile.quality;
 routeToggle.checked = profile.route;
 rainToggle.checked = profile.rain;
@@ -315,11 +370,63 @@ let cachedMissionState = null;
 // Input
 // ─────────────────────────────────────────────────────────────
 const keys = new Set();
+const interior = createInterior(canvas, vehicle.getGtPreview, () => { game.paused = false; keys.clear(); },
+  id => visitGalleryPiece(window.localStorage, id));
+const interiorPrompt = document.createElement('div');
+interiorPrompt.className = 'interior-prompt hidden'; document.body.append(interiorPrompt);
+let serviceRequested = false;
+const enterButton = document.createElement('button'), serviceButton = document.createElement('button');
+enterButton.type = serviceButton.type = 'button';
+interiorPrompt.append(enterButton, serviceButton);
+enterButton.addEventListener('click', () => {
+  const pad = nearbyInterior();
+  if (pad) enterInterior(pad.id === 'garage' ? 'showroom' : 'shop');
+});
+serviceButton.textContent = 'Y · Request service';
+serviceButton.addEventListener('click', () => { if (!game.paused) serviceRequested = true; });
+function enterInterior(type, exhibitId) {
+  game.paused = true; keys.clear(); interior.open(type, exhibitId);
+}
+const collections = createCollectionHub({
+  getGarage: () => garage,
+  getModel: vehicle.getModel,
+  getGalleryProgress: () => readGalleryProgress(window.localStorage),
+  selectModel: id => {
+    vehicle.setModel(id); writeVehicleModel(window.localStorage, id);
+    vehicle.state.vel.set(0, 0, 0); vehicle.state.speed = 0;
+    vehicle.state.forwardSpeed = vehicle.state.lateralSpeed = vehicle.state.verticalVel = 0;
+  },
+  applyEdition: edition => {
+    paintSelect.value = edition.paint; rimSelect.value = edition.rims; spoilerToggle.checked = edition.spoiler;
+    vehicle.setModel('gt'); writeVehicleModel(window.localStorage, 'gt');
+    updateGarage();
+  },
+  visit: (type, exhibitId) => { collections.close(false); enterInterior(type, exhibitId); },
+  onClose: () => { game.paused = false; keys.clear(); },
+});
+function openCollections(section = 'cars') {
+  if (!game.started) return;
+  if (settingsOpen) setSettingsOpen(false);
+  hud.togglePhoneMenu(false); keys.clear(); game.paused = true; collections.open(section);
+}
+document.getElementById('btn-collections').addEventListener('click', () => openCollections());
+document.getElementById('settings-collections').addEventListener('click', () => openCollections('issues'));
+function nearbyInterior() {
+  if (game.mode !== 'onfoot') return null;
+  return pickups.pads.find(p => Math.hypot(character.state.pos.x - p.x, character.state.pos.z - p.z) < 3 &&
+    Math.abs(character.state.pos.y - p.y) < 3) || null;
+}
 let jumpQueued   = false;
 let meleeQueued  = false;
 
 window.addEventListener('keydown', (e) => {
   const code = e.code;
+  if (collections.isOpen) {
+    if (code === 'Escape' && !e.repeat) collections.close();
+    return;
+  }
+  if (interior.isOpen && code === 'Escape') { interior.close(); return; }
+  if (interior.isOpen) { keys.add(code); return; }
   if (code === 'Escape' && !e.repeat && game.started) {
     if (settingsOpen) setSettingsOpen(false);
     else if (atlas?.isOpen) atlas.setOpen(false);
@@ -338,6 +445,11 @@ window.addEventListener('keydown', (e) => {
     if (code === 'KeyG')   meleeQueued = true;
 
     if (game.started && !game.paused) {
+      if (code === 'KeyJ') {
+        const pad = nearbyInterior();
+        if (pad) { enterInterior(pad.id === 'garage' ? 'showroom' : 'shop'); return; }
+      }
+      if (code === 'KeyY') serviceRequested = true;
       if (code === 'KeyF' || code === 'KeyE') toggleVehicle();
       if (code === 'KeyV') { const m = world.cycleWetness(); hud.showToast(`WEATHER: ${m.label}`, 'teal'); }
       if (code === 'KeyT') { const dn = world.fastForwardTime(4); hud.showToast(`TIME: ${dn.label}`, 'teal'); }
@@ -355,7 +467,7 @@ window.addEventListener('keydown', (e) => {
       if (code === 'KeyB') saveProgress();
       if (code === 'Tab') { e.preventDefault(); toggleFullMap(); }
       if (code === 'KeyR') {
-        if (game.mode === 'vehicle') { vehicle.repair(); hud.showToast('VICE GT REPAIRED', 'teal'); }
+        if (game.mode === 'vehicle') { vehicle.repair(); hud.showToast('VEHICLE REPAIRED', 'teal'); }
         else reloadWeapon();
       }
       // SMG auto-fire: hold mouse1 or hold X
@@ -465,7 +577,7 @@ function startGame(inVehicle = false) {
     vehicle.setDriverVisible(true);
     character.state.pos.copy(vehicle.state.pos);
     game.camYaw = vehicle.state.heading;
-    hud.showToast(world.isCity ? 'LAHORE · DRIVING GT' : 'GULBERG III · DRIVING GT', 'teal');
+    hud.showToast(world.isCity ? 'LAHORE · DRIVING' : 'GULBERG III · DRIVING', 'teal');
   } else {
     vehicle.setDriverVisible(false);
     hud.showToast(world.isCity ? 'LAHORE · PRESS F TO DRIVE OR L FOR MAP' : 'MAIN BLVD GULBERG · PRESS F TO DRIVE', 'teal');
@@ -634,7 +746,9 @@ function showWeaponSelectBar() {
 // ─────────────────────────────────────────────────────────────
 // Save / Load progress
 // ─────────────────────────────────────────────────────────────
-function saveProgress() {
+const mapMode = world.isCity ? 'city' : 'gulberg';
+let savedCheckpoint = null, savedData = null, checkpointTimer = 0;
+function saveProgress(quiet = false) {
   try {
     const data = {
       cash: game.cash,
@@ -643,11 +757,15 @@ function saveProgress() {
       health: game.health,
       armor: game.armor,
       pos: { x: character.state.pos.x, z: character.state.pos.z },
+      mapMode, mode: game.mode,
+      mission: missions.snapshot(), wantedLevel: game.wantedLevel,
+      player: { x: character.state.pos.x, y: character.state.pos.y, z: character.state.pos.z, heading: character.state.heading },
+      vehicle: { x: vehicle.state.pos.x, y: vehicle.state.pos.y, z: vehicle.state.pos.z, heading: vehicle.state.heading },
       savedAt: Date.now(),
     };
-    localStorage.setItem('viceLahoreSave', JSON.stringify(data));
+    localStorage.setItem('viceLahoreSave:' + mapMode, JSON.stringify(data));
     const notif = document.getElementById('save-notif');
-    if (notif) {
+    if (notif && !quiet) {
       notif.classList.remove('hidden');
       setTimeout(() => notif.classList.add('hidden'), 2000);
     }
@@ -656,20 +774,44 @@ function saveProgress() {
 
 function loadProgress() {
   try {
-    const raw = localStorage.getItem('viceLahoreSave');
+    const raw = localStorage.getItem('viceLahoreSave:' + mapMode) || localStorage.getItem('viceLahoreSave');
     if (!raw) return;
     const data = JSON.parse(raw);
-    game.cash      = data.cash      ?? game.cash;
-    game.health    = data.health    ?? 100;
-    game.armor     = data.armor     ?? 82;
-    game.weaponIdx = data.weaponIdx ?? 1;
-    if (data.weapons) game.weapons = data.weapons;
-    if (data.pos) character.state.pos.set(data.pos.x, 0, data.pos.z);
+    savedCheckpoint = readCheckpoint(data, mapMode, world.bounds || worldBounds);
+    if (savedCheckpoint) savedData = data;
   } catch (err) { /* corrupt save */ }
+}
+
+function resumeProgress() {
+  if (!savedCheckpoint || !savedData) return;
+  const p = savedCheckpoint.player, v = savedCheckpoint.vehicle;
+  character.state.pos.set(p.x, p.y, p.z); character.state.heading = p.heading;
+  vehicle.state.pos.set(v.x, v.y, v.z); vehicle.state.heading = v.heading;
+  game.camYaw = savedCheckpoint.mode === 'vehicle' ? v.heading : p.heading;
+  for (const key of ['cash', 'health', 'armor', 'wantedLevel']) {
+    if (Number.isFinite(savedData[key]) && savedData[key] >= 0) game[key] = savedData[key];
+  }
+  if (Array.isArray(savedData.weapons) && savedData.weapons.length === game.weapons.length &&
+      savedData.weapons.every(item => item && typeof item.name === 'string')) {
+    game.weapons = savedData.weapons;
+    if (Number.isInteger(savedData.weaponIdx) && savedData.weaponIdx >= 0 &&
+        savedData.weaponIdx < game.weapons.length) game.weaponIdx = savedData.weaponIdx;
+  }
+  game.wantedDecay = 12;
+  if (missions.restore(savedData.mission)) activeMissionId = savedData.mission.id;
 }
 
 // Load on start
 loadProgress();
+if (savedCheckpoint) {
+  const resume = document.createElement('button'); resume.type = 'button';
+  resume.className = 'btn-secondary'; resume.textContent = 'RESUME SAVED GAME';
+  resume.addEventListener('click', () => {
+    resumeProgress(); startGame(savedCheckpoint.mode === 'vehicle');
+  });
+  document.querySelector('.hero-btns').append(resume);
+}
+window.addEventListener('beforeunload', () => { if (game.started) saveProgress(true); });
 
 // Auto-save every 60s
 // ─────────────────────────────────────────────────────────────
@@ -910,7 +1052,7 @@ window.addEventListener('resize', () => {
 // ─────────────────────────────────────────────────────────────
 let lastTime = performance.now();
 let elapsed  = 0;
-const updateCamera = createCameraRig(camera, game, character, vehicle);
+const updateCamera = createCameraRig(camera, game, character, vehicle, world, traffic);
 let fpsTime = 0;
 let fpsFrames = 0;
 const frustum       = new THREE.Frustum();
@@ -921,6 +1063,14 @@ function animate(now) {
   const frameTime = Math.max(0, (now - lastTime) / 1000);
   const dt = Math.min(0.05, frameTime);
   lastTime = now;
+  if (game.started && !game.paused) {
+    const ratio = renderBudget.sample(frameTime);
+    if (ratio !== null) { renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio); }
+  }
+  if (interior.isOpen) {
+    interiorPrompt.classList.add('hidden');
+    interior.render(renderer, dt, keys); return;
+  }
 
   padInput = readGamepad(navigator.getGamepads?.()[0], previousPad);
   previousPad = padInput.down;
@@ -947,6 +1097,8 @@ function animate(now) {
     fpsFrames = 0;
   }
   if (game.started && !game.paused) {
+    checkpointTimer += dt;
+    if (checkpointTimer >= 30) { checkpointTimer = 0; saveProgress(true); }
     saveTimer += dt;
     if (saveTimer >= 3) {
       saveTimer = 0;
@@ -965,6 +1117,21 @@ function animate(now) {
   const activePlayerPos = game.mode === 'vehicle' ? vehicle.state.pos : character.state.pos;
   if (world.isCity) world.atlasPlayer = activePlayerPos;
   world.update(game.paused ? 0 : dt, elapsed, activePlayerPos);
+  if (autoWeather && game.started && !game.paused) {
+    weatherTimer += dt;
+    if (weatherTimer >= 120) {
+      weatherTimer = 0;
+      const sequence = { clear: 'damp', damp: 'rain', rain: 'fog', fog: 'smog', smog: 'clear' };
+      setWeather(sequence[weather]);
+    }
+  }
+  applyAtmosphere(scene, world, weather, game.paused ? 0 : dt);
+  const nearPad = game.started && !game.paused ? pickups.pads.find(p =>
+    Math.hypot(activePlayerPos.x - p.x, activePlayerPos.z - p.z) < 3 &&
+    Math.abs(activePlayerPos.y - p.y) < 3) : null;
+  interiorPrompt.classList.toggle('hidden', !nearPad);
+  enterButton.hidden = game.mode !== 'onfoot';
+  if (nearPad) enterButton.textContent = 'J · Enter ' + (nearPad.id === 'garage' ? 'showroom' : 'shop');
 
   // Thunder
   if (world.wetness > 0.78 && !game.paused) {
@@ -978,6 +1145,7 @@ function animate(now) {
 
   // Auto-headlights at night
   const nightFactor = world.dayNight?.update(world.timeOfDay)?.night ?? 0;
+  nightFill.intensity = nightFactor * 1.15;
   vehicle.setHeadlights(nightFactor > 0.25);
 
   // Frustum for culling
@@ -1013,7 +1181,7 @@ function animate(now) {
     peds.update(dt, character.state.pos, vehicle.state.pos, game.mode === 'vehicle', game.gunFired);
     props.update(dt, character.state.pos, vehicle.state.pos, vehicle.state.vel, game.mode === 'vehicle');
     weapons.update(dt);
-    particles.update(dt, activePlayerPos, world.wetness);
+    particles.update(dt, activePlayerPos, world.wetness, world);
 
     // Passive health regen (slow, only out of combat)
     if (game.healCooldown > 0) {
@@ -1041,8 +1209,10 @@ function animate(now) {
           game.weapons.forEach((w) => { w.reserve = Math.min(w.reserve + w.maxMag * 2, w.maxMag * 4); });
           audio.playCash(); hud.showToast('ARMOR & AMMO RESUPPLIED -$200', 'teal');
         }
-      }
+      },
+      serviceRequested
     );
+    serviceRequested = false;
   }
   game.gunFired = false;
 

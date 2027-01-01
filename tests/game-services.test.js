@@ -13,7 +13,7 @@ test('profiles survive a round trip and reject invalid storage', () => {
   assert.equal(saveProfile(storage, profile), true);
   assert.deepEqual(loadProfile(storage), profile);
   data.set('vice-lahore-profile', '{invalid');
-  assert.equal(loadProfile(storage).quality, 'high');
+  assert.equal(loadProfile(storage).quality, 'medium');
   assert.equal(saveProfile({ setItem() { throw Error('blocked'); } }, profile), false);
 });
 

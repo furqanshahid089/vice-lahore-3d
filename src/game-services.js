@@ -1,12 +1,13 @@
 // Small, browser-independent helpers shared by the game and tests.
 export const QUALITY = {
-  low: { pixelRatio: 1, shadows: false, bloom: false, detailDistance: 75, shadowSize: 1024 },
-  medium: { pixelRatio: 1.5, shadows: true, bloom: true, detailDistance: 105, shadowSize: 2048 },
-  high: { pixelRatio: 2, shadows: true, bloom: true, detailDistance: 135, shadowSize: 4096 },
+  low: { pixelRatio: 1, shadows: false, bloom: false, detailDistance: 75, shadowSize: 1024, clouds: 0, bloomStrength: 0 },
+  medium: { pixelRatio: 1.5, shadows: true, bloom: true, detailDistance: 105, shadowSize: 1024, clouds: 0.65, bloomStrength: 0.13 },
+  high: { pixelRatio: 2, shadows: true, bloom: true, detailDistance: 145, shadowSize: 2048, clouds: 1, bloomStrength: 0.18 },
+  ultra: { pixelRatio: 2.25, shadows: true, bloom: true, detailDistance: 190, shadowSize: 4096, clouds: 1, bloomStrength: 0.22 },
 };
 
 export function loadProfile(storage) {
-  const fallback = { quality: 'high', route: true, rain: true, cash: 12450, completed: [] };
+  const fallback = { quality: 'medium', route: true, rain: true, cash: 12450, completed: [] };
   try {
     const saved = JSON.parse(storage.getItem('vice-lahore-profile') || '{}');
     return {

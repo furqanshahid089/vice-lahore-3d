@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { createDayNightCycle } from './daynight.js';
 import { addCityDetails } from './city-details.js';
+import { createGroundGlowMaterial } from './city-materials.js';
+import { SKY_CLOUD_GLSL } from './visual-surfaces.js';
+import { createPalmCrownGeometry } from './foliage.js';
 
 /**
  * Vice Coast World Builder
@@ -92,6 +95,8 @@ export function createWorld(scene, renderer) {
     dayNightLabel: 'GOLDEN HOUR',
     streetLightBulbs: [],
     windowMats: [],
+    facadeMats: [],
+    lampPositions: [],
     roadSegmentsForMap: [],
     lodDetails: [],
     thunderFlash: 0,
@@ -107,6 +112,8 @@ export function createWorld(scene, renderer) {
       uSunDir: world.wetUniforms.uSunDir,
       uWetness: world.wetUniforms.uWetness,
       uNight: { value: 0 },
+      uTime: world.wetUniforms.uTime,
+      uClouds: { value: 1 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
@@ -121,6 +128,9 @@ export function createWorld(scene, renderer) {
       uniform vec3 uSunDir;
       uniform float uWetness;
       uniform float uNight;
+      uniform float uTime;
+      uniform float uClouds;
+      ${SKY_CLOUD_GLSL}
       void main() {
         vec3 d = normalize(vWorldDir);
         float h = clamp(d.y, 0.0, 1.0);
@@ -134,9 +144,8 @@ export function createWorld(scene, renderer) {
         col = mix(col, zenith, smoothstep(0.18, 0.85, h));
 
         // Subtle warm coastal cloud bands
-        float cloud = sin(d.x * 9.0 + d.z * 4.0) * sin(d.z * 11.0 - d.x * 3.0);
-        float cloudMask = smoothstep(0.04, 0.24, h) * (1.0 - smoothstep(0.28, 0.62, h));
-        col = mix(col, mix(vec3(1.0, 0.80, 0.66), vec3(0.55, 0.48, 0.56), uWetness * 0.6), smoothstep(0.25, 0.85, cloud) * cloudMask * 0.38);
+        float cloud = uClouds > 0.0 ? skyClouds(d, uTime) * uClouds : 0.0;
+        col = mix(col, mix(vec3(1.0, 0.80, 0.66), vec3(0.55, 0.48, 0.56), uWetness * 0.6), cloud * 0.42);
 
         // Sun glow & crisp disc
         float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
@@ -202,6 +211,7 @@ export function createWorld(scene, renderer) {
       shader.uniforms.uWetness = world.wetUniforms.uWetness;
       shader.uniforms.uSunDir = world.wetUniforms.uSunDir;
       shader.uniforms.uTime = world.wetUniforms.uTime;
+      shader.uniforms.uNight = skyMat.uniforms.uNight;
 
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWetWorldPos;')
@@ -218,6 +228,7 @@ export function createWorld(scene, renderer) {
           uniform float uWetness;
           uniform vec3 uSunDir;
           uniform float uTime;
+          uniform float uNight;
           varying vec3 vWetWorldPos;
           float vcHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
           float vcNoise(vec2 p) {
@@ -254,7 +265,8 @@ export function createWorld(scene, renderer) {
           vec3 reflDir = reflect(-wetView, normalize(vec3(ripple, 1.0, ripple)));
           float fres = pow(1.0 - max(dot(wetView, vec3(0.0, 1.0, 0.0)), 0.0), 3.0);
           vec3 skyRefl = mix(vec3(0.98, 0.66, 0.48), vec3(0.18, 0.38, 0.48), clamp(reflDir.y * 2.2, 0.0, 1.0));
-          float sunSpec = pow(max(dot(reflDir, normalize(uSunDir)), 0.0), 38.0);
+          skyRefl = mix(skyRefl, vec3(0.035, 0.06, 0.13), uNight);
+          float sunSpec = pow(max(dot(reflDir, normalize(uSunDir)), 0.0), 38.0) * (1.0 - uNight);
           gl_FragColor.rgb += (skyRefl * 0.34 + vec3(1.0, 0.80, 0.58) * sunSpec * 0.95) * pM * (0.28 + fres * 0.72);
           #include <dithering_fragment>
           `
@@ -694,6 +706,13 @@ export function createWorld(scene, renderer) {
     }
   }
   addInstancedPalms(scene, palmPositions);
+  const poolMaterial = createGroundGlowMaterial();
+  const poolGeometry = new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2);
+  const pools = new THREE.InstancedMesh(poolGeometry, poolMaterial, world.lampPositions.length);
+  const poolMatrix = new THREE.Matrix4();
+  world.lampPositions.forEach((p, i) => pools.setMatrixAt(i, poolMatrix.makeTranslation(p.x, 0.09, p.z)));
+  scene.add(pools);
+  world.poolMaterial = poolMaterial;
 
   // Subtle ambient waypoint beacon in 3D space
   const beaconGeo = new THREE.CylinderGeometry(0.18, 0.18, 22, 12);
@@ -869,7 +888,6 @@ export function createWorld(scene, renderer) {
         lod.group.visible = dSq < distance * distance;
       }
     }
-    scene.fog.density = THREE.MathUtils.lerp(0.0005, 0.0012, world.wetness) + dn.night * 0.0004;
 
     // Smooth weather wetness transition
     world.wetness = THREE.MathUtils.lerp(world.wetness, world.targetWetness, Math.min(1, dt * 0.9));
@@ -883,8 +901,13 @@ export function createWorld(scene, renderer) {
     world.streetLightBulbs.forEach((m) => {
       m.emissiveIntensity = lampGlow;
     });
+    if (world.poolMaterial) {
+      world.poolMaterial.opacity = dn.night * 0.8;
+      world.poolMaterial.visible = dn.night > 0.01;
+    }
 
     // Building windows glow at night
+    world.facadeMats.forEach(m => { m.emissiveIntensity = 0.25 + dn.night * 1.6; });
     world.windowMats.forEach((m) => {
       m.envMapIntensity = THREE.MathUtils.lerp(2.1, 0.4, dn.night);
     });
@@ -1017,6 +1040,7 @@ function buildArtDecoBuilding(scene, world, spec) {
     clearcoatRoughness: 0.14,
     envMapIntensity: 1.55,
   });
+  world.facadeMats.push(facadeMat);
 
   const trimMat = new THREE.MeshPhysicalMaterial({
     color: trim,
@@ -1370,6 +1394,7 @@ function addPalmTree(scene, world, x, y, z, scale = 1) {
 }
 
 function addStreetLight(scene, world, x, z, dirX) {
+  world.lampPositions.push({ x: x + dirX * 1.32, z });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x2a313b, roughness: 0.45, metalness: 0.7 });
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.8, 8), poleMat);
   pole.position.set(x, 2.9, z);
@@ -1829,16 +1854,23 @@ function buildCarGarageBay(scene, x, z) {
 
 function addInstancedPalms(scene, positions) {
   const count = positions.length;
-  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.30, 9.2, 7);
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.30, 9.2, 8, 38);
+  const trunkColors = [];
+  const bark = new THREE.Color(0x8a7153), ring = new THREE.Color(0x574432);
+  const trunkPos = trunkGeo.getAttribute('position');
+  for (let i = 0; i < trunkPos.count; i++) {
+    const c = (Math.round((trunkPos.getY(i) + 4.6) / 9.2 * 38) % 3 === 0 ? ring : bark);
+    trunkColors.push(c.r, c.g, c.b);
+  }
+  trunkGeo.setAttribute('color', new THREE.Float32BufferAttribute(trunkColors, 3));
   trunkGeo.translate(0, 4.6, 0);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7e5f47, roughness: 0.9 });
+  const trunkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
   trunkInst.castShadow = true;
 
   // Lush multi-frond merged crown cone cluster
-  const crownGeo = new THREE.DodecahedronGeometry(2.8, 1);
-  crownGeo.scale(1.25, 0.45, 1.25);
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.62 });
+  const crownGeo = createPalmCrownGeometry();
+  const crownMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
   const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, count);
   crownInst.castShadow = true;
 

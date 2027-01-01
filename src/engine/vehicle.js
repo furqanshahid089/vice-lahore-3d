@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import { WORLD_BOUNDS } from './world.js';
+import { GARAGE_PAINTS, GARAGE_RIMS, normalizeGarage } from '../garage-options.js';
+import { vehicleModel, longitudinalAcceleration } from '../vehicle-models.js';
+import { buildCityTrafficVehicle } from './city-vehicles.js';
+import { createContactMaterial } from './visual-surfaces.js';
+import { addVehicleDetails } from './vehicle-details.js';
+import { vehicleBoxContact } from './vehicle-collision.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /**
  * Next-Gen Sculpted Supercar Controller (VICE GT — Clearcoat PBR + Aero Kit)
@@ -13,6 +20,38 @@ import { WORLD_BOUNDS } from './world.js';
 export function createVehicleController(scene, world, particles) {
   const bounds = world.bounds || WORLD_BOUNDS;
   const car = buildSportsCoupe();
+  const gtParts = [...car.root.children], alternatives = new Map();
+  let model = vehicleModel('gt');
+  let garageChoice = null;
+  function setModel(id) {
+    const next = vehicleModel(id);
+    if (next.id !== 'gt' && !alternatives.has(next.id)) {
+      const visual = buildCityTrafficVehicle(parseInt(next.color.slice(1), 16), next.spec);
+      addVehicleDetails(visual.group, next.spec, visual.paintMat);
+      if (next.id === 'van') {
+        const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.3, next.spec.len * 1.35).rotateX(-Math.PI / 2), createContactMaterial());
+        shadow.position.y = 0.055; visual.group.add(shadow);
+      }
+      visual.group.traverse(part => {
+        if (part.isMesh && !part.material.transparent) { part.castShadow = true; part.receiveShadow = true; }
+      });
+      alternatives.set(next.id, visual); car.root.add(visual.group);
+    }
+    model = next;
+    if (garageChoice) applyVisualCustomization(garageChoice);
+    gtParts.forEach(part => { part.visible = model.id === 'gt'; });
+    for (const [key, visual] of alternatives) visual.group.visible = key === model.id;
+    return model.id;
+  }
+  function getGtPreview() {
+    const preview = car.root.clone(true);
+    for (const [i, part] of preview.children.entries()) {
+      if (i < gtParts.length) part.visible = true;
+      else if (part.isGroup) part.visible = false;
+      if (part.isLight) part.intensity = 0;
+    }
+    return preview;
+  }
   scene.add(car.root);
   const roadLight = new THREE.SpotLight(0xffe6bd, 0, 48, Math.PI / 6, 0.65, 1.5);
   const lightTarget = new THREE.Object3D();
@@ -55,7 +94,7 @@ export function createVehicleController(scene, world, particles) {
   car.root.rotation.y = state.heading;
   car.seatedDriver.visible = false;
 
-  const wheelLocal = [
+  const gtWheelLocal = [
     { x: -1.0, z: 1.48, front: true },  // FL
     { x: 1.0, z: 1.48, front: true },   // FR
     { x: -1.02, z: -1.42, front: false }, // RL
@@ -63,6 +102,12 @@ export function createVehicleController(scene, world, particles) {
   ];
 
   function update(dt, input, active, traffic, onEvent) {
+    // Substeps keep high-speed motion and suspension stable.
+    const steps = Math.max(1, Math.ceil(dt / Math.min(1 / 90, 0.65 / Math.max(1, state.speed))));
+    for (let step = 0; step < steps; step++) updateStep(dt / steps, input, active, traffic, onEvent);
+  }
+
+  function updateStep(dt, input, active, traffic, onEvent) {
     const throttle = active ? input.throttle : 0;
     const brake = active ? input.brake : 0;
     const steerInput = active ? input.steer : 0;
@@ -78,6 +123,13 @@ export function createVehicleController(scene, world, particles) {
     let avgY = 0;
     const avgNormal = new THREE.Vector3();
     let avgGrip = 0;
+    const spec = model.spec;
+    const wheelLocal = model.id === 'gt' ? gtWheelLocal : [
+      { x: -spec.w * 0.49, z: model.wheelbase / 2, front: true },
+      { x: spec.w * 0.49, z: model.wheelbase / 2, front: true },
+      { x: -spec.w * 0.49, z: -model.wheelbase / 2, front: false },
+      { x: spec.w * 0.49, z: -model.wheelbase / 2, front: false },
+    ];
     const cornerHits = [];
     for (let i = 0; i < 4; i++) {
       const wl = wheelLocal[i];
@@ -115,28 +167,17 @@ export function createVehicleController(scene, world, particles) {
     }
 
     // Steering response
-    const targetSteer = -steerInput * (0.58 / (1 + Math.abs(vFwd) * 0.028));
+    const targetSteer = -steerInput * (model.steering / (1 + Math.abs(vFwd) * 0.028));
     state.steerAngle = THREE.MathUtils.lerp(state.steerAngle, targetSteer, Math.min(1, dt * 10));
 
     // Longitudinal acceleration & braking
-    const maxFwdSpeed = 52;
+    const maxFwdSpeed = model.maxSpeed;
     const maxRevSpeed = -14;
-    const engineForce = 26.5 * (0.68 + 0.32 * avgGrip);
-    const brakeForce = 32.0 * (0.6 + 0.4 * avgGrip);
-
     let longAccel = 0;
     if (state.grounded) {
-      if (throttle > 0.01) {
-        longAccel += engineForce * throttle * (1 - Math.max(0, vFwd) / maxFwdSpeed);
-      }
-      if (brake > 0.01) {
-        if (vFwd > 1.2) longAccel -= brakeForce * brake;
-        else longAccel -= 13.0 * brake * (1 - Math.max(0, -vFwd) / Math.abs(maxRevSpeed));
-      }
-      if (handbrake && Math.abs(vFwd) > 0.6) longAccel -= Math.sign(vFwd) * 11.0;
       const rolling = state.surfaceType === 'sand' ? 1.8 : state.surfaceType === 'gravel' ? 1.1 : 0.24;
-      longAccel -= 0.0032 * vFwd * Math.abs(vFwd);
-      if (Math.abs(vFwd) > 0.1) longAccel -= Math.sign(vFwd) * rolling;
+      longAccel = longitudinalAcceleration(model, vFwd, throttle, brake, rolling, avgGrip);
+      if (handbrake && Math.abs(vFwd) > 0.6) longAccel -= Math.sign(vFwd) * 11.0;
     }
     vFwd = THREE.MathUtils.clamp(vFwd + longAccel * dt, maxRevSpeed, maxFwdSpeed);
 
@@ -144,11 +185,11 @@ export function createVehicleController(scene, world, particles) {
     const slipAngle = Math.atan2(vLat, Math.max(2.5, Math.abs(vFwd)));
     state.slipAngle = slipAngle;
     const lateralGripBase = handbrake ? 2.1 : 8.8;
-    const effectiveLatGrip = lateralGripBase * avgGrip * (state.grounded ? 1 : 0.1);
+    const effectiveLatGrip = lateralGripBase * avgGrip * model.grip * (state.grounded ? 1 : 0.1);
 
     const speedFactor = THREE.MathUtils.clamp(Math.abs(vFwd) / 6.5, 0, 1);
     const dirSign = vFwd >= -0.2 ? 1 : -1;
-    let targetYaw = state.steerAngle * 3.1 * speedFactor * dirSign;
+    let targetYaw = Math.tan(state.steerAngle) * Math.abs(vFwd) / model.wheelbase * speedFactor * dirSign;
     if (handbrake && Math.abs(vFwd) > 7 && Math.abs(steerInput) > 0.1) targetYaw *= 1.48;
     // Limit cornering to the available tyre grip on the current surface.
     const maxYaw = (9.81 * avgGrip * (handbrake ? 1.35 : 1.1)) / Math.max(3, Math.abs(vFwd));
@@ -164,29 +205,21 @@ export function createVehicleController(scene, world, particles) {
     state.pos.x = THREE.MathUtils.clamp(state.pos.x + state.vel.x * dt, bounds.minX, bounds.maxX);
     state.pos.z = THREE.MathUtils.clamp(state.pos.z + state.vel.z * dt, bounds.minZ, bounds.maxZ);
 
-    // Static AABB collisions
-    for (const box of world.getCollidersNear?.(state.pos.x, state.pos.z, 3) || world.colliders) {
-      const r = 1.42;
+    // Resolve the oriented body footprint against static world geometry.
+    const halfWidth = model.id === 'gt' ? 1.07 : model.spec.w / 2;
+    const halfLength = model.id === 'gt' ? 2.35 : model.spec.len / 2;
+    for (const box of world.getCollidersNear?.(state.pos.x, state.pos.z, 4.5) || world.colliders) {
       if (state.pos.y > box.maxY + 0.2) continue;
-      if (state.pos.x + r > box.minX && state.pos.x - r < box.maxX && state.pos.z + r > box.minZ && state.pos.z - r < box.maxZ) {
-        const pushL = (state.pos.x + r) - box.minX;
-        const pushR = box.maxX - (state.pos.x - r);
-        const pushT = (state.pos.z + r) - box.minZ;
-        const pushB = box.maxZ - (state.pos.z - r);
-        const minP = Math.min(pushL, pushR, pushT, pushB);
-        let nx = 0, nz = 0;
-        if (minP === pushL) { state.pos.x -= pushL; nx = -1; }
-        else if (minP === pushR) { state.pos.x += pushR; nx = 1; }
-        else if (minP === pushT) { state.pos.z -= pushT; nz = -1; }
-        else { state.pos.z += pushB; nz = 1; }
-        const impactSpeed = Math.abs(state.vel.x * nx + state.vel.z * nz);
-        if (impactSpeed > 2.2) registerCollision(nx, nz, impactSpeed, onEvent);
-        // FIX: was 1.55 (adds energy). 0.85 = realistic slight bounce
-        const dot = state.vel.x * nx + state.vel.z * nz;
-        state.vel.x -= dot * nx * 0.85;
-        state.vel.z -= dot * nz * 0.85;
-        state.vel.x *= 0.78;
-        state.vel.z *= 0.78;
+      const contact = vehicleBoxContact(state.pos.x, state.pos.z, state.heading, halfWidth, halfLength, box);
+      if (!contact) continue;
+      const { nx, nz, depth } = contact;
+      state.pos.x += nx * (depth + 0.002);
+      state.pos.z += nz * (depth + 0.002);
+      const normalSpeed = state.vel.x * nx + state.vel.z * nz;
+      if (normalSpeed < 0) {
+        if (normalSpeed < -2.2) registerCollision(nx, nz, -normalSpeed, onEvent);
+        state.vel.x = (state.vel.x - 1.08 * normalSpeed * nx) * 0.92;
+        state.vel.z = (state.vel.z - 1.08 * normalSpeed * nz) * 0.92;
       }
     }
 
@@ -221,7 +254,7 @@ export function createVehicleController(scene, world, particles) {
     // Weight transfer pitch & body roll
     const targetPitch = THREE.MathUtils.clamp(-longAccel * 0.004, -0.07, 0.07);
     const latAccel = vFwd * state.yawRate;
-    const targetRoll = THREE.MathUtils.clamp(latAccel * 0.0045, -0.085, 0.085);
+    const targetRoll = THREE.MathUtils.clamp(latAccel * 0.0045 * model.roll, -0.085, 0.085);
 
     state.pitchVel += (targetPitch - state.pitch) * 44 * dt;
     state.pitchVel *= Math.exp(-8.5 * dt);
@@ -301,6 +334,10 @@ export function createVehicleController(scene, world, particles) {
     const slopePitch = Math.atan2(avgNormal.z * nFwd.z + avgNormal.x * nFwd.x, avgNormal.y);
     car.chassis.rotation.x = state.pitch + slopePitch * 0.85;
     car.chassis.rotation.z = state.roll;
+    for (const visual of alternatives.values()) {
+      visual.group.rotation.x = state.pitch + slopePitch * 0.85;
+      visual.group.rotation.z = state.roll;
+    }
 
     for (let i = 0; i < 4; i++) {
       const wGroup = car.wheelGroups[i];
@@ -310,6 +347,15 @@ export function createVehicleController(scene, world, particles) {
       wGroup.position.y = 0.40 + travel * 0.65;
       if (wheelLocal[i].front) wGroup.rotation.y = state.steerAngle;
       wSpin.rotation.x += vFwd * dt * 2.5;
+    }
+
+    const selectedVisual = alternatives.get(model.id);
+    if (selectedVisual?.wheels) {
+      selectedVisual.wheels.forEach((wheel, i) => {
+        wheel.rotation.order = 'YXZ';
+        wheel.rotation.y = i < 2 ? state.steerAngle : 0;
+        wheel.rotation.x += vFwd * dt / 0.35;
+      });
     }
 
     // Damage smoke (< 40% health) and engine fire/sparks (< 20% health)!
@@ -334,6 +380,10 @@ export function createVehicleController(scene, world, particles) {
     car.driverArms.rotation.z = state.steerAngle * 1.1;
     const brakingVis = brake > 0.1 || handbrake;
     car.tailMat.emissiveIntensity = brakingVis ? 4.2 : 1.5;
+    for (const visual of alternatives.values()) {
+      visual.brakeMat.emissiveIntensity = brakingVis ? 4.2 : 1.5;
+      visual.headMat.emissiveIntensity = dark ? 3.8 : 1.5;
+    }
 
     // Damage zone visual offsets
     car.frontSplitter.position.z = 2.22 - state.damage.front * 0.15;
@@ -389,7 +439,21 @@ export function createVehicleController(scene, world, particles) {
     );
   }
 
-  return { state, update, repair, getDoorPosition, setDriverVisible, setHeadlights };
+  function setCustomization(options) {
+    const choice = normalizeGarage(options);
+    garageChoice = choice;
+    applyVisualCustomization(choice);
+  }
+  function applyVisualCustomization(choice) {
+    car.paintMat.color.setHex(GARAGE_PAINTS[choice.paint]);
+    car.rimMat.color.setHex(GARAGE_RIMS[choice.rims]);
+    car.wingParts.forEach(part => { part.visible = choice.spoiler; });
+    const visual = alternatives.get(model.id);
+    if (visual?.paintMat) visual.paintMat.color.setHex(GARAGE_PAINTS[choice.paint]);
+    if (visual?.rimMat) visual.rimMat.color.setHex(GARAGE_RIMS[choice.rims]);
+  }
+  return { state, update, repair, getDoorPosition, setDriverVisible, setHeadlights, setCustomization,
+    setModel, getModel: () => model.id, getGtPreview };
 }
 
 function buildSportsCoupe() {
@@ -486,7 +550,7 @@ function buildSportsCoupe() {
   chassis.add(sculptedBody);
 
   // Flared sculpted front & rear fenders for wide exotic stance
-  const fenderGeo = new THREE.BoxGeometry(2.14, 0.36, 1.25);
+  const fenderGeo = new RoundedBoxGeometry(2.14, 0.36, 1.25, 3, 0.14);
   [-1.38, 1.44].forEach((fz) => {
     const f = new THREE.Mesh(fenderGeo, paintMat);
     f.position.set(0, 0.56, fz);
@@ -590,26 +654,30 @@ function buildSportsCoupe() {
   chassis.add(rightSkirt);
 
   // Sculpted twin-pylon GT Wing
+  const wingParts = [];
   [-0.54, 0.54].forEach((px) => {
     const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.26), carbonMat);
     pylon.position.set(px, 1.18, -2.02);
     pylon.rotation.x = -0.25;
     chassis.add(pylon);
+    wingParts.push(pylon);
   });
   const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.06, 0.38), carbonMat);
   wingBlade.position.set(0, 1.35, -2.08);
   wingBlade.rotation.x = 0.18;
   wingBlade.castShadow = true;
   chassis.add(wingBlade);
+  wingParts.push(wingBlade);
   [-1.04, 1.04].forEach((ex) => {
     const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.44), accentMat);
     endplate.position.set(ex, 1.35, -2.08);
     chassis.add(endplate);
+    wingParts.push(endplate);
   });
 
   // Side aerodynamic wing mirrors
   [-1.02, 1.02].forEach((mx) => {
-    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 0.18), paintMat);
+    const mirror = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.10, 0.18, 3, 0.045), paintMat);
     mirror.position.set(mx, 1.02, 0.52);
     chassis.add(mirror);
   });
@@ -687,8 +755,9 @@ function buildSportsCoupe() {
     wheelSpins.push(spin);
   });
 
+  addVehicleDetails(chassis, { type: 'gt', len: 4.5, w: 2.1, h: 0.66, cabL: 2.2 }, paintMat);
   return {
-    root, chassis, wheelGroups, wheelSpins,
+    root, chassis, wheelGroups, wheelSpins, paintMat, rimMat, wingParts,
     frontSplitter, rearDiffuser, leftSkirt, rightSkirt,
     headMat, tailMat, headGlowMat, seatedDriver, steeringWheel,
     driverArms, wiperL, wiperR,

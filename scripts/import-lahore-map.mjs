@@ -2,7 +2,10 @@
 // Usage: node scripts/import-lahore-map.mjs roads.json buildings.json [street-extract.json ...]
 import fs from 'node:fs';
 import path from 'node:path';
-const [roadsFile, buildingsFile, ...streetFiles] = process.argv.slice(2);
+const [roadsFile, buildingsFile, ...extraFiles] = process.argv.slice(2);
+const split = extraFiles.indexOf('--buildings');
+const streetFiles = split < 0 ? extraFiles : extraFiles.slice(0, split);
+const buildingFiles = [buildingsFile, ...(split < 0 ? [] : extraFiles.slice(split + 1))];
 if (!roadsFile || !buildingsFile) throw Error('Provide road and building Overpass exports.');
 const origin = { lat: 31.5057, lon: 74.3445 };
 const scaleX = 111320 * Math.cos(origin.lat * Math.PI / 180);
@@ -14,12 +17,13 @@ function nameId(name) {
 }
 const seenWays = new Set();
 for (const file of [roadsFile, ...streetFiles]) for (const way of JSON.parse(fs.readFileSync(file, 'utf8')).elements) {
-  if (way.type !== 'way' || seenWays.has(way.id)) continue;
+  if (way.type !== 'way' || seenWays.has(String(way.id))) continue;
   if (!way.geometry || !way.nodes || way.geometry.length !== way.nodes.length) continue;
-  seenWays.add(way.id);
+  seenWays.add(String(way.id));
   const ids = way.nodes.map((id, i) => {
-    if (!nodeIndex.has(id)) { nodeIndex.set(id, nodes.length); nodes.push(project(way.geometry[i])); }
-    return nodeIndex.get(id);
+    const key = String(id);
+    if (!nodeIndex.has(key)) { nodeIndex.set(key, nodes.length); nodes.push(project(way.geometry[i])); }
+    return nodeIndex.get(key);
   });
   const t = way.tags || {};
   roads.push([t.highway, nameId(t['name:en'] || t.name || t.ref || ''),
@@ -27,8 +31,11 @@ for (const file of [roadsFile, ...streetFiles]) for (const way of JSON.parse(fs.
     { bridge: t.bridge && t.bridge !== 'no' || false, roundabout: t.junction === 'roundabout' }]);
 }
 const buildings = [];
-for (const way of JSON.parse(fs.readFileSync(buildingsFile, 'utf8')).elements) {
+const seenBuildings = new Set();
+for (const file of buildingFiles) for (const way of JSON.parse(fs.readFileSync(file, 'utf8')).elements) {
+  if (way.type !== 'way' || seenBuildings.has(way.id)) continue;
   if (!way.geometry || way.geometry.length < 4) continue;
+  seenBuildings.add(way.id);
   const t = way.tags || {};
   const height = Math.max(3, Math.min(80, parseFloat(t.height) || (parseFloat(t['building:levels']) || 2) * 3.1));
   buildings.push([height, t.building || 'yes', way.geometry.slice(0, -1).map(project)]);

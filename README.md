@@ -5,8 +5,8 @@
 The default world uses OpenStreetMap major roads across the Lahore region,
 with a streamed 3D environment, 29 district and landmark destinations, and
 procedural local streets and buildings. Gulberg and DHA street extracts are
-also included, along with Walled City building footprints. Six landmarks have stylized 3D models. Traffic includes sedans,
-SUVs, rickshaws and buses.
+also included, along with Walled City and Liberty building footprints. Landmarks have stylized 3D models. Traffic includes sedans,
+SUVs, rickshaws, buses, taxis, vans and motorcycles.
 
 Press **L** or select **Lahore Map** during play to browse destinations, set a
 GPS route, or travel to the nearest connected road. Drag the map to pan and
@@ -15,17 +15,20 @@ available through Settings or `/?map=gulberg`.
 
 The city is a playable approximation. District pins are approximate centres,
 and most buildings and streets outside the included extracts are generated.
+The central Lahore extract adds mapped streets in the area bounded by the
+coordinates listed below.
 Mapped bridges use simplified ramps and decks. Junction signals, street lights,
 crosswalks, shop signs, roof details and trees are generated. The map does not
 contain every Lahore street or building.
 
-Traffic responds to junction signals and nearby vehicles. Pedestrians yield to
-nearby traffic. Graphics presets control the visibility of nearby street and
+Traffic responds to junction signals, parked cars and nearby vehicles. Pedestrians yield to
+nearby traffic. Buildings have illuminated windows at night, with street lamps and
+ground lighting near roads. Graphics presets control the visibility of nearby street and
 building details. Collision checks use a spatial index in city mode.
 
 ### Map data and attribution
 
-Roads and Walled City footprints are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+Roads and building footprints are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 The derived map database is distributed under the same license. Source exports
 are in `data/osm/` and the game data is in `public/maps/lahore.json`.
@@ -44,6 +47,10 @@ way["building"](31.588,74.305,31.596,74.322);
 out geom;
 ```
 
+The Liberty building extract in `data/osm/liberty-buildings.json` comes from the
+[OpenStreetMap map API](https://api.openstreetmap.org/api/0.6/map?bbox=74.339,31.506,74.346,31.513).
+The central Lahore street extract comes from the
+[OpenStreetMap map API](https://api.openstreetmap.org/api/0.6/map?bbox=74.319,31.552,74.341,31.568).
 The Gulberg and DHA street exports use the following query with the bounds
 `31.495,74.33,31.518,74.36` and `31.455,74.39,31.485,74.42` respectively.
 
@@ -56,7 +63,7 @@ out geom;
 To rebuild the compact game database from the included exports
 
 ```bash
-node scripts/import-lahore-map.mjs data/osm/lahore-roads.json data/osm/walled-city-buildings.json data/osm/gulberg-streets.json data/osm/dha-streets.json
+node scripts/import-lahore-map.mjs data/osm/lahore-roads.json data/osm/walled-city-buildings.json data/osm/gulberg-streets.json data/osm/dha-streets.json data/osm/central-lahore-streets.json --buildings data/osm/liberty-buildings.json
 ```
 
 ## Gulberg prototype features
@@ -79,14 +86,45 @@ npm run dev
 
 ## Settings and controls
 
+### Graphics
+
+Settings offers Low, Medium, High and Ultra. The presets control shadow
+resolution, detail distance, cloud rendering and bloom. Resolution also adapts
+to sustained frame-rate changes during play. Ultra needs more GPU memory.
+
+The city uses generated asphalt and paving maps, wet-road roughness and
+normal maps, streetlight reflection decals, and a baked sky environment for
+glass and metal. Both maps include moving clouds, night lighting and rain
+splashes. Camera collision checks reduce clipping near buildings and traffic.
+The reflections approximate the sky and nearby lights and do not show a
+live reflection of the entire scene.
+
+### Collections and showrooms
+
+During play, select **Collections** or open **Settings → Collections & project issues**.
+The car collection includes saved GT paint, rim and spoiler editions. Use
+**Use vehicle** to select the GT, sedan, SUV or van for driving. The showroom
+selector previews each model. Models have different speed, acceleration and
+grip settings and share the GT collision and suspension setup.
+
+The Gun collection section opens a decorative arcade gallery of abstract
+collectibles. Inspect artwork to record visits locally. The City gallery opens
+a room with stylized architectural exhibits.
+The Project issues section lists known limitations of the current prototype.
+Use **Exit interior** or **Escape** to return to the world.
+
 Open **Settings** during play to choose a graphics preset, toggle the GPS
-route or rain overlay, and view the current frame rate. Cash, completed mission
-IDs and settings are saved in browser local storage on the current device.
-The player position and active mission are not saved.
+route or rain overlay, and view the current frame rate. Settings also include
+weather selection, garage paint and rims, a spoiler toggle, and showroom access.
+Cash, completed mission IDs, settings and player and vehicle positions are
+saved in browser local storage on the current device. Each map has its own
+position and active mission save. Use **Resume Saved Game** on the title screen
+to resume. The other start buttons use the default spawn.
 
 Keyboard controls include WASD for movement and driving, Shift to sprint,
 Space to jump or drift, F or E to enter or exit the car, P for the phone,
-V for weather, T for time and C for the cinematic camera. Escape closes or
+V for weather, T for time, C for the cinematic camera, B to save, J to enter
+a nearby showroom or shop, and Y to request paid service. Escape exits interiors and closes or
 opens the phone, or closes settings.
 
 With a standard gamepad, use the left stick to move, the right stick to look,
