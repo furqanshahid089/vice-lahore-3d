@@ -11,8 +11,14 @@ import { WORLD_BOUNDS } from './world.js';
  * - Full 4-corner spring-damper suspension, weight transfer, drift assist & damage deformation
  */
 export function createVehicleController(scene, world, particles) {
+  const bounds = world.bounds || WORLD_BOUNDS;
   const car = buildSportsCoupe();
   scene.add(car.root);
+  const roadLight = new THREE.SpotLight(0xffe6bd, 0, 48, Math.PI / 6, 0.65, 1.5);
+  const lightTarget = new THREE.Object3D();
+  roadLight.position.set(0, 0.72, 2.3);
+  lightTarget.position.set(0, 0.05, 26);
+  car.root.add(roadLight, lightTarget); roadLight.target = lightTarget;
 
   const state = {
     mesh: car.root,
@@ -128,8 +134,9 @@ export function createVehicleController(scene, world, particles) {
         else longAccel -= 13.0 * brake * (1 - Math.max(0, -vFwd) / Math.abs(maxRevSpeed));
       }
       if (handbrake && Math.abs(vFwd) > 0.6) longAccel -= Math.sign(vFwd) * 11.0;
-      const dragCoeff = state.surfaceType === 'sand' ? 1.55 : state.surfaceType === 'gravel' ? 1.1 : 0.40;
-      longAccel -= vFwd * dragCoeff * (throttle > 0.05 ? 0.42 : 0.85);
+      const rolling = state.surfaceType === 'sand' ? 1.8 : state.surfaceType === 'gravel' ? 1.1 : 0.24;
+      longAccel -= 0.0032 * vFwd * Math.abs(vFwd);
+      if (Math.abs(vFwd) > 0.1) longAccel -= Math.sign(vFwd) * rolling;
     }
     vFwd = THREE.MathUtils.clamp(vFwd + longAccel * dt, maxRevSpeed, maxFwdSpeed);
 
@@ -143,6 +150,9 @@ export function createVehicleController(scene, world, particles) {
     const dirSign = vFwd >= -0.2 ? 1 : -1;
     let targetYaw = state.steerAngle * 3.1 * speedFactor * dirSign;
     if (handbrake && Math.abs(vFwd) > 7 && Math.abs(steerInput) > 0.1) targetYaw *= 1.48;
+    // Limit cornering to the available tyre grip on the current surface.
+    const maxYaw = (9.81 * avgGrip * (handbrake ? 1.35 : 1.1)) / Math.max(3, Math.abs(vFwd));
+    targetYaw = THREE.MathUtils.clamp(targetYaw, -maxYaw, maxYaw);
     const driftAssist = Math.abs(slipAngle) > 0.18 ? -Math.sign(vLat) * 0.22 * avgGrip : 0;
     state.yawRate = THREE.MathUtils.lerp(state.yawRate, targetYaw + driftAssist, Math.min(1, dt * (handbrake ? 5.2 : 8.2)));
     state.heading += state.yawRate * dt;
@@ -151,11 +161,11 @@ export function createVehicleController(scene, world, particles) {
     const nFwd = new THREE.Vector3(Math.sin(state.heading), 0, Math.cos(state.heading));
     const nRight = new THREE.Vector3(nFwd.z, 0, -nFwd.x);
     state.vel.set(nFwd.x * vFwd + nRight.x * vLat, 0, nFwd.z * vFwd + nRight.z * vLat);
-    state.pos.x = THREE.MathUtils.clamp(state.pos.x + state.vel.x * dt, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
-    state.pos.z = THREE.MathUtils.clamp(state.pos.z + state.vel.z * dt, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+    state.pos.x = THREE.MathUtils.clamp(state.pos.x + state.vel.x * dt, bounds.minX, bounds.maxX);
+    state.pos.z = THREE.MathUtils.clamp(state.pos.z + state.vel.z * dt, bounds.minZ, bounds.maxZ);
 
     // Static AABB collisions
-    for (const box of world.colliders) {
+    for (const box of world.getCollidersNear?.(state.pos.x, state.pos.z, 3) || world.colliders) {
       const r = 1.42;
       if (state.pos.y > box.maxY + 0.2) continue;
       if (state.pos.x + r > box.minX && state.pos.x - r < box.maxX && state.pos.z + r > box.minZ && state.pos.z - r < box.maxZ) {
@@ -285,6 +295,8 @@ export function createVehicleController(scene, world, particles) {
     // Sync transforms
     car.root.position.copy(state.pos);
     car.root.rotation.set(0, state.heading, 0);
+    const dark = world.timeOfDay >= 19 || world.timeOfDay < 7;
+    roadLight.intensity = active && (dark || world.wetness > 0.8) ? 85 : 0;
 
     const slopePitch = Math.atan2(avgNormal.z * nFwd.z + avgNormal.x * nFwd.x, avgNormal.y);
     car.chassis.rotation.x = state.pitch + slopePitch * 0.85;

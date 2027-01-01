@@ -41,6 +41,20 @@ export function createMissionSystem(scene, world) {
       points: [],
     },
   ];
+  if (world.isCity) {
+    const checkpoint = i => {
+      const { x, z, name } = world.waypoints[i];
+      return { x, z, name };
+    };
+    catalog[0].title = 'LAHORE EXPRESS';
+    catalog[0].desc = 'Visit three districts across Lahore';
+    catalog[0].timeLimit = 900;
+    catalog[0].points = [checkpoint(0), checkpoint(13), checkpoint(16)];
+    catalog[1].title = 'CITY ROAD TRIAL';
+    catalog[1].desc = 'Reach three city checkpoints';
+    catalog[1].timeLimit = 1000;
+    catalog[1].points = [checkpoint(8), checkpoint(10), checkpoint(11)];
+  }
 
   // Glowing 3D checkpoint ring
   const cpMesh = new THREE.Mesh(

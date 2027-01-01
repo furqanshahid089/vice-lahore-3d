@@ -262,7 +262,7 @@ function buildLanePaths() {
   ];
 }
 
-function buildTrafficCarMesh(color, spec) {
+export function buildTrafficCarMesh(color, spec) {
   const group = new THREE.Group();
   if (spec.type === 'bus') {
     const paint = new THREE.MeshStandardMaterial({ color: 0x258b75, roughness: 0.4, metalness: 0.25 });

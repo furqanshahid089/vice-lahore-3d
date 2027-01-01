@@ -21,8 +21,9 @@ export function createPoliceSystem(scene, world, particles, weapons) {
     if (cops.length >= 3) return;
     const off = spawnOffsets[cops.length % spawnOffsets.length];
     // Clamp spawn to world bounds
-    const sx = THREE.MathUtils.clamp(playerPos.x + off.dx, -60, 145);
-    const sz = THREE.MathUtils.clamp(playerPos.z + off.dz, -140, 140);
+    const bounds = world.bounds || { minX: -60, maxX: 145, minZ: -140, maxZ: 140 };
+    const sx = THREE.MathUtils.clamp(playerPos.x + off.dx, bounds.minX, bounds.maxX);
+    const sz = THREE.MathUtils.clamp(playerPos.z + off.dz, bounds.minZ, bounds.maxZ);
     const cop = buildCopCar(scene);
     cop.pos.set(sx, 0, sz);
     cop.mesh.group.position.copy(cop.pos);
@@ -72,8 +73,9 @@ export function createPoliceSystem(scene, world, particles, weapons) {
       cop.speed = THREE.MathUtils.lerp(cop.speed, desired, Math.min(1, dt * 3.5));
       if (dist < 2.8) cop.speed *= 0.5;
 
-      cop.pos.x = THREE.MathUtils.clamp(cop.pos.x + Math.sin(cop.heading) * cop.speed * dt, -65, 150);
-      cop.pos.z = THREE.MathUtils.clamp(cop.pos.z + Math.cos(cop.heading) * cop.speed * dt, -145, 145);
+      const bounds = world.bounds || { minX: -65, maxX: 150, minZ: -145, maxZ: 145 };
+      cop.pos.x = THREE.MathUtils.clamp(cop.pos.x + Math.sin(cop.heading) * cop.speed * dt, bounds.minX, bounds.maxX);
+      cop.pos.z = THREE.MathUtils.clamp(cop.pos.z + Math.cos(cop.heading) * cop.speed * dt, bounds.minZ, bounds.maxZ);
       cop.pos.y = world.getSurfaceAt(cop.pos.x, cop.pos.z, cop.pos.y).y;
 
       // Ram damage to player vehicle

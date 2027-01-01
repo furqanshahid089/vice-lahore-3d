@@ -15,7 +15,7 @@ export function createPickupSystem(scene, world) {
     roughness: 0.3,
   });
 
-  const cashCoords = [
+  const cashCoords = world.isCity ? world.waypoints.slice(0, 12).map(p => ({ x: p.x, z: p.z, val: 250 })) : [
     { x: -21, z: -24, val: 250 }, { x: -21, z: 28, val: 250 },
     { x: 21, z: -40, val: 300 }, { x: 21, z: 10, val: 250 },
     { x: 0, z: -76, val: 500 }, // Liberty Chowk
@@ -33,7 +33,16 @@ export function createPickupSystem(scene, world) {
   });
 
   // Interactive Shop & Garage Pads (linked to interior bays!)
-  const pads = [
+  const origin = world.waypoints[0];
+  function roadside(p) {
+    const road = world.map.nearest(p, true), s = road.segment;
+    const dx = s.b.x - s.a.x, dz = s.b.z - s.a.z, len = Math.hypot(dx, dz), offset = s.width / 2 + 1.5;
+    return { x: road.x + dz / len * offset, z: road.z - dx / len * offset };
+  }
+  const pads = world.isCity ? [
+    { id: 'garage', label: 'CAR GARAGE ($150 REPAIR)', ...roadside(origin), color: 0x3ce3ce, cost: 150 },
+    { id: 'shop', label: 'SHOP ($200)', ...roadside(world.waypoints[8]), color: 0xffca5c, cost: 200 },
+  ] : [
     { id: 'garage', label: 'CAR GARAGE ($150 REPAIR)', x: 36, z: 40, color: 0x3ce3ce, cost: 150 },
     { id: 'shop', label: 'TUCK & GEAR SHOP ($200 AMMO/ARMOR)', x: -22, z: -38, color: 0xffca5c, cost: 200 },
   ];

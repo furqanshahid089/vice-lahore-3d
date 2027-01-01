@@ -20,9 +20,13 @@ import { createMissionSystem } from './engine/missions.js';
 import { QUALITY, loadProfile, saveProfile } from './game-services.js';
 import { readGamepad } from './game-input.js';
 import { createCameraRig } from './camera-rig.js';
+import { loadLahoreData, createLahoreWorld } from './engine/lahore-world.js';
+import { createLahoreTraffic } from './engine/lahore-traffic.js';
+import { createLahoreAtlas } from './lahore-atlas.js';
 
 const profile = loadProfile(window.localStorage);
 let settingsOpen = false;
+let atlas = null;
 let previousPad = [];
 let padInput = readGamepad(null);
 let saveTimer = 0;
@@ -67,12 +71,31 @@ function applyQuality() {
 // ─────────────────────────────────────────────────────────────
 // Engine Systems
 // ─────────────────────────────────────────────────────────────
-const world    = createWorld(scene, renderer);
+const detailedGulberg = new URLSearchParams(location.search).get('map') === 'gulberg';
+const world = detailedGulberg ? createWorld(scene, renderer) : createLahoreWorld(scene, await loadLahoreData());
+if (world.isCity) {
+  document.title = 'Vice Lahore — City Map';
+  document.querySelector('.hero-tagline').textContent = 'Gulberg · Walled City · Shalimar Gardens · Lahore Fort';
+  document.querySelectorAll('.hero-side-panel .ss-value')[1].textContent = 'LAHORE CITY';
+  document.querySelectorAll('.hero-side-panel .ss-value')[4].textContent = '24 VEHICLES';
+}
 applyQuality();
 const particles = createParticleSystem(scene);
-const traffic  = createTrafficManager(scene, world);
+const traffic = world.isCity ? createLahoreTraffic(scene, world) : createTrafficManager(scene, world);
 const vehicle  = createVehicleController(scene, world, particles);
 const character = createCharacterController(scene, world, particles);
+let initialHeading = Math.PI;
+if (world.isCity) {
+  const spawn = world.waypoints[0];
+  const road = world.map.nearest(spawn, true);
+  if (road) {
+    initialHeading = Math.atan2(road.segment.b.x - road.segment.a.x, road.segment.b.z - road.segment.a.z);
+    vehicle.state.pos.set(spawn.x, 0.04, spawn.z);
+    vehicle.state.heading = initialHeading;
+    character.state.pos.set(spawn.x + Math.cos(initialHeading) * 4, 0, spawn.z - Math.sin(initialHeading) * 4);
+    character.state.heading = initialHeading;
+  }
+}
 const audio    = createAudioEngine();
 const weapons  = createWeaponSystem(scene, particles, audio);
 const police   = createPoliceSystem(scene, world, particles, weapons);   // FIX: pass weapons so cops are hittable
@@ -110,15 +133,19 @@ const game = {
   armor: 82,
   healCooldown: 0,       // passive slow regen timer
 
-  // Weapons
+  // Weapons — 6 total (FIST is always slot 0)
   weapons: [
-    { name: 'VC-9MM',   mag: 12, maxMag: 12, reserve: 48 },
-    { name: 'COAST SMG', mag: 30, maxMag: 30, reserve: 120 },
+    { name: 'FIST',      mag: 999, maxMag: 999, reserve: 999 },
+    { name: 'VC-9MM',    mag: 12,  maxMag: 12,  reserve: 48  },
+    { name: 'COAST SMG', mag: 30,  maxMag: 30,  reserve: 120 },
+    { name: 'LAHORE SG', mag: 2,   maxMag: 2,   reserve: 16  },
+    { name: 'GT SNIPER', mag: 5,   maxMag: 5,   reserve: 20  },
+    { name: 'RPG-7',     mag: 1,   maxMag: 1,   reserve: 4   },
   ],
-  weaponIdx: 0,
+  weaponIdx: 1,  // start on pistol
 
   // Camera
-  camYaw: Math.PI,
+  camYaw: initialHeading,
   camPitch: 0.24,
   camCurrentPos: new THREE.Vector3(3.8, 5.2, 26),
   camLookAt: new THREE.Vector3(0, 1.5, 0),
@@ -139,7 +166,7 @@ const game = {
 // HUD Controller
 // ─────────────────────────────────────────────────────────────
 const hud = createHudController(world, {
-  onPhoneChange: (open) => { game.paused = open || settingsOpen; },
+  onPhoneChange: (open) => { game.paused = open || settingsOpen || Boolean(atlas?.isOpen); },
   onPromptAction: (action, arg) => {
     if (!game.started) return;
     audio.unlock();
@@ -212,11 +239,47 @@ const hud = createHudController(world, {
 });
 
 const settingsPanel = document.getElementById('settings-panel');
+if (world.isCity) {
+  atlas = createLahoreAtlas(world, {
+    onOpenChange: open => { if (open) hud.togglePhoneMenu(false); game.paused = open || settingsOpen; },
+    onNavigate: (destination, index) => {
+      if (index < 0) {
+        const custom = { ...destination, name: destination.name || 'Selected road' };
+        world.waypoints.push(custom); world.activeWaypointIndex = world.waypoints.length - 1;
+      } else world.activeWaypointIndex = index;
+      hud.showToast(`GPS · ${destination.name}`, 'teal');
+    },
+    onTravel: destination => {
+      const road = world.map.nearest(destination, true);
+      if (!road) return;
+      const heading = Math.atan2(road.segment.b.x - road.segment.a.x, road.segment.b.z - road.segment.a.z);
+      vehicle.state.pos.set(road.x, 0.04, road.z);
+      vehicle.state.vel.set(0, 0, 0);
+      vehicle.state.speed = vehicle.state.forwardSpeed = vehicle.state.lateralSpeed = vehicle.state.verticalVel = 0;
+      vehicle.state.heading = heading;
+      character.state.pos.set(road.x + Math.cos(heading) * (road.segment.width / 2 + 2), 0,
+        road.z - Math.sin(heading) * (road.segment.width / 2 + 2));
+      character.state.vel.set(0, 0, 0); character.state.verticalVel = 0; character.state.heading = heading;
+      game.camYaw = heading;
+      const pos = game.mode === 'vehicle' ? vehicle.state.pos : character.state.pos;
+      game.camCurrentPos.set(pos.x - Math.sin(heading) * 7, 4, pos.z - Math.cos(heading) * 7);
+      game.camLookAt.set(pos.x, 1.4, pos.z);
+      world.update(0, 0, pos);
+      hud.showToast(`ARRIVED · ${destination.name}`, 'teal');
+    },
+  });
+}
+const mapSwitch = document.createElement('a');
+mapSwitch.href = detailedGulberg ? '?map=lahore' : '?map=gulberg';
+mapSwitch.textContent = detailedGulberg ? 'Open Lahore city map' : 'Open detailed Gulberg map';
+mapSwitch.className = 'map-switch-link';
+document.querySelector('.settings-card')?.append(mapSwitch);
 function setSettingsOpen(open) {
   settingsOpen = open;
   settingsPanel.classList.toggle('hidden', !open);
   if (open) hud.togglePhoneMenu(false);
-  game.paused = open || !document.getElementById('phone-menu').classList.contains('hidden');
+  if (open && atlas?.isOpen) atlas.setOpen(false);
+  game.paused = open || Boolean(atlas?.isOpen) || !document.getElementById('phone-menu').classList.contains('hidden');
   if (open) {
     document.getElementById('settings-progress').textContent = `${profile.completed.length} missions completed`;
   }
@@ -259,7 +322,12 @@ window.addEventListener('keydown', (e) => {
   const code = e.code;
   if (code === 'Escape' && !e.repeat && game.started) {
     if (settingsOpen) setSettingsOpen(false);
+    else if (atlas?.isOpen) atlas.setOpen(false);
     else hud.togglePhoneMenu();
+    return;
+  }
+  if (code === 'KeyL' && !e.repeat && game.started && atlas && !settingsOpen) {
+    atlas.setOpen(!atlas.isOpen);
     return;
   }
   if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code)) e.preventDefault();
@@ -275,9 +343,17 @@ window.addEventListener('keydown', (e) => {
       if (code === 'KeyT') { const dn = world.fastForwardTime(4); hud.showToast(`TIME: ${dn.label}`, 'teal'); }
       if (code === 'KeyC') { game.cutscene = !game.cutscene; hud.setCutscene(game.cutscene); }
       if (code === 'KeyM') { const st = audio.cycleStation(); hud.showToast(`${st.name} // ${st.track}`); }
-      if (code === 'KeyQ') { game.weaponIdx = (game.weaponIdx + 1) % game.weapons.length; hud.showToast(game.weapons[game.weaponIdx].name); }
+      if (code === 'KeyQ') {
+        game.weaponIdx = (game.weaponIdx + 1) % game.weapons.length;
+        const w = game.weapons[game.weaponIdx];
+        hud.showToast(w.name);
+        weapons.setActiveWeapon(w.name);
+        showWeaponSelectBar();
+      }
       if (code === 'KeyX') fireActiveWeapon();
       if (code === 'KeyH') hud.toggleControlsDrawer();
+      if (code === 'KeyB') saveProgress();
+      if (code === 'Tab') { e.preventDefault(); toggleFullMap(); }
       if (code === 'KeyR') {
         if (game.mode === 'vehicle') { vehicle.repair(); hud.showToast('VICE GT REPAIRED', 'teal'); }
         else reloadWeapon();
@@ -285,7 +361,7 @@ window.addEventListener('keydown', (e) => {
       // SMG auto-fire: hold mouse1 or hold X
       if (code === 'KeyX') game.autoFire = true;
     }
-    if (code === 'KeyP' && game.started && !settingsOpen) {
+    if (code === 'KeyP' && game.started && !settingsOpen && !atlas?.isOpen) {
       hud.togglePhoneMenu();
     }
   }
@@ -312,12 +388,19 @@ let lastMouseY = 0;
 canvas.addEventListener('mousedown', (e) => {
   if (!game.started) return;
   audio.unlock();
+  if (e.button === 2) {  // Right click = scope toggle
+    e.preventDefault();
+    const zoom = weapons.toggleScope();
+    if (zoom !== null) toggleScopeOverlay(zoom);
+    return;
+  }
   dragging   = true;
   dragMoved  = 0;
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
   if (e.button === 0 && game.mode === 'onfoot' && !game.paused) game.autoFire = true;
 });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0) game.autoFire = false;
   if (dragging && dragMoved < 5 && game.started && game.mode === 'onfoot' && !game.paused) {
@@ -382,15 +465,213 @@ function startGame(inVehicle = false) {
     vehicle.setDriverVisible(true);
     character.state.pos.copy(vehicle.state.pos);
     game.camYaw = vehicle.state.heading;
-    hud.showToast('GULBERG III · DRIVING GT', 'teal');
+    hud.showToast(world.isCity ? 'LAHORE · DRIVING GT' : 'GULBERG III · DRIVING GT', 'teal');
   } else {
     vehicle.setDriverVisible(false);
-    hud.showToast('MAIN BLVD GULBERG · PRESS F TO DRIVE', 'teal');
+    hud.showToast(world.isCity ? 'LAHORE · PRESS F TO DRIVE OR L FOR MAP' : 'MAIN BLVD GULBERG · PRESS F TO DRIVE', 'teal');
   }
 }
 document.getElementById('btn-play').addEventListener('click', () => startGame(false));
 document.getElementById('btn-drive-start').addEventListener('click', () => startGame(true));
 
+// ─────────────────────────────────────────────────────────────
+// Full-screen map
+// ─────────────────────────────────────────────────────────────
+let fullMapOpen = false;
+const fullMapScreen  = document.getElementById('fullmap-screen');
+const fullMapCanvas  = document.getElementById('fullmap-canvas');
+const fullMapCtx     = fullMapCanvas?.getContext('2d');
+
+function toggleFullMap() {
+  fullMapOpen = !fullMapOpen;
+  fullMapScreen?.classList.toggle('hidden', !fullMapOpen);
+  game.paused = fullMapOpen;
+  if (fullMapOpen) drawFullMap();
+}
+document.getElementById('btn-map-close')?.addEventListener('click', () => {
+  fullMapOpen = false;
+  fullMapScreen?.classList.add('hidden');
+  game.paused = false;
+});
+
+function drawFullMap() {
+  if (!fullMapCtx || !fullMapScreen) return;
+  const W = fullMapCanvas.width  = fullMapScreen.clientWidth;
+  const H = fullMapCanvas.height = fullMapScreen.clientHeight - 80;
+  const ctx = fullMapCtx;
+  ctx.clearRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H / 2;
+  const scale = Math.min(W, H) / 380;
+
+  // Background
+  ctx.fillStyle = '#050810'; ctx.fillRect(0, 0, W, H);
+
+  // Canal
+  ctx.fillStyle = '#0d3a4a';
+  ctx.fillRect(cx + (-52) * scale, 0, 26 * scale, H);
+
+  // Roads from world data
+  if (world.roadSegmentsForMap) {
+    world.roadSegmentsForMap.forEach((seg) => {
+      ctx.fillStyle = seg.isOverpass ? 'rgba(60,227,206,0.5)' : seg.isMain ? '#2a3040' : '#1e2636';
+      ctx.fillRect(
+        cx + (seg.x - seg.w / 2) * scale,
+        cy + (seg.z - seg.h / 2) * scale,
+        seg.w * scale, seg.h * scale
+      );
+    });
+  }
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let gx = -200; gx <= 200; gx += 30) {
+    ctx.beginPath(); ctx.moveTo(cx + gx * scale, 0); ctx.lineTo(cx + gx * scale, H); ctx.stroke();
+  }
+  for (let gz = -200; gz <= 200; gz += 30) {
+    ctx.beginPath(); ctx.moveTo(0, cy + gz * scale); ctx.lineTo(W, cy + gz * scale); ctx.stroke();
+  }
+
+  // GPS route to waypoint
+  const activeWp = world.waypoints[world.activeWaypointIndex];
+  const pPos = game.mode === 'vehicle' ? vehicle.state.pos : character.state.pos;
+  ctx.strokeStyle = '#FF5E57'; ctx.lineWidth = 3 * scale;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx + pPos.x * scale, cy + pPos.z * scale);
+  ctx.quadraticCurveTo(cx, cy + (pPos.z + activeWp.z) / 2 * scale, cx + activeWp.x * scale, cy + activeWp.z * scale);
+  ctx.stroke();
+
+  // Waypoint dot
+  ctx.fillStyle = '#FF5E57';
+  ctx.beginPath(); ctx.arc(cx + activeWp.x * scale, cy + activeWp.z * scale, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = `bold ${11 * scale}px Rajdhani, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(activeWp.name, cx + activeWp.x * scale, cy + activeWp.z * scale - 14);
+
+  // Traffic cars
+  ctx.fillStyle = 'rgba(200,210,230,0.6)';
+  for (const c of traffic.cars) {
+    ctx.beginPath(); ctx.arc(cx + c.pos.x * scale, cy + c.pos.z * scale, 3, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Police
+  for (const cp of police.getCopPositions()) {
+    const blink = Math.floor(Date.now() / 300) % 2 === 0;
+    ctx.fillStyle = blink ? '#FF5E57' : '#3A86FF';
+    ctx.beginPath(); ctx.arc(cx + cp.x * scale, cy + cp.z * scale, 6, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Parked car
+  if (game.mode === 'onfoot') {
+    ctx.fillStyle = '#00E5C3';
+    ctx.fillRect(cx + vehicle.state.pos.x * scale - 5, cy + vehicle.state.pos.z * scale - 5, 10, 10);
+  }
+
+  // Player chevron
+  ctx.save();
+  ctx.translate(cx + pPos.x * scale, cy + pPos.z * scale);
+  ctx.rotate(Math.PI - (game.mode === 'vehicle' ? vehicle.state.heading : character.state.heading));
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(8, 9); ctx.lineTo(0, 5); ctx.lineTo(-8, 9); ctx.closePath();
+  ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.restore();
+}
+
+// ─────────────────────────────────────────────────────────────
+// Scope overlay
+// ─────────────────────────────────────────────────────────────
+const scopeOverlay = document.getElementById('scope-overlay');
+let scopeZoom = 1;
+
+function toggleScopeOverlay(zoom) {
+  const isOn = !scopeOverlay?.classList.contains('hidden');
+  if (isOn) {
+    scopeOverlay?.classList.add('hidden');
+    scopeZoom = 1;
+  } else {
+    scopeOverlay?.classList.remove('hidden');
+    scopeZoom = zoom;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Crosshair
+// ─────────────────────────────────────────────────────────────
+const crosshairEl = document.getElementById('crosshair');
+function updateCrosshair() {
+  const show = game.mode === 'onfoot' && game.started && !game.paused && !game.cutscene;
+  crosshairEl?.classList.toggle('hidden', !show);
+}
+
+// ─────────────────────────────────────────────────────────────
+// Weapon select bar (shows briefly on Q)
+// ─────────────────────────────────────────────────────────────
+let wsbTimer = 0;
+const wsbEl = (() => {
+  const div = document.createElement('div');
+  div.className = 'weapon-select-bar';
+  document.getElementById('hud-root')?.appendChild(div);
+  return div;
+})();
+
+function showWeaponSelectBar() {
+  wsbTimer = 3.0;
+  wsbEl.innerHTML = game.weapons.map((w, i) => {
+    const def = WEAPON_DEFS[w.name];
+    const active = i === game.weaponIdx;
+    const ammoTxt = w.name === 'FIST' ? '∞' : `${w.mag}/${w.reserve}`;
+    return `<div class="wsb-item${active ? ' active' : ''}">
+      <span class="wsb-icon">${def?.icon || '✊'}</span>
+      <span class="wsb-name">${w.name === 'FIST' ? 'FIST' : w.name.split(' ')[0]}</span>
+      <span class="wsb-ammo">${ammoTxt}</span>
+    </div>`;
+  }).join('');
+  wsbEl.classList.add('visible');
+}
+
+// ─────────────────────────────────────────────────────────────
+// Save / Load progress
+// ─────────────────────────────────────────────────────────────
+function saveProgress() {
+  try {
+    const data = {
+      cash: game.cash,
+      weaponIdx: game.weaponIdx,
+      weapons: game.weapons,
+      health: game.health,
+      armor: game.armor,
+      pos: { x: character.state.pos.x, z: character.state.pos.z },
+      savedAt: Date.now(),
+    };
+    localStorage.setItem('viceLahoreSave', JSON.stringify(data));
+    const notif = document.getElementById('save-notif');
+    if (notif) {
+      notif.classList.remove('hidden');
+      setTimeout(() => notif.classList.add('hidden'), 2000);
+    }
+  } catch (err) { /* storage unavailable */ }
+}
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem('viceLahoreSave');
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    game.cash      = data.cash      ?? game.cash;
+    game.health    = data.health    ?? 100;
+    game.armor     = data.armor     ?? 82;
+    game.weaponIdx = data.weaponIdx ?? 1;
+    if (data.weapons) game.weapons = data.weapons;
+    if (data.pos) character.state.pos.set(data.pos.x, 0, data.pos.z);
+  } catch (err) { /* corrupt save */ }
+}
+
+// Load on start
+loadProgress();
+
+// Auto-save every 60s
 // ─────────────────────────────────────────────────────────────
 // Weapon helpers
 // ─────────────────────────────────────────────────────────────
@@ -454,11 +735,12 @@ function enterCarAnywhere() {
 
 function summonCar() {
   const p = character.state.pos;
+  const bounds = world.bounds || worldBounds;
   const candidates = [[5, 0], [-5, 0], [0, 5], [0, -5], [8, 0], [-8, 0]];
   for (const [dx, dz] of candidates) {
     const x = p.x + dx, z = p.z + dz;
-    if (x < worldBounds.minX + 2 || x > worldBounds.maxX - 2 ||
-        z < worldBounds.minZ + 2 || z > worldBounds.maxZ - 2) continue;
+    if (x < bounds.minX + 2 || x > bounds.maxX - 2 ||
+        z < bounds.minZ + 2 || z > bounds.maxZ - 2) continue;
     if (world.colliders.some(b => x + 2 > b.minX && x - 2 < b.maxX &&
         z + 2 > b.minZ && z - 2 < b.maxZ)) continue;
     if (traffic.cars.some(c => Math.hypot(c.pos.x - x, c.pos.z - z) < 5)) continue;
@@ -681,6 +963,7 @@ function animate(now) {
   }
 
   const activePlayerPos = game.mode === 'vehicle' ? vehicle.state.pos : character.state.pos;
+  if (world.isCity) world.atlasPlayer = activePlayerPos;
   world.update(game.paused ? 0 : dt, elapsed, activePlayerPos);
 
   // Thunder

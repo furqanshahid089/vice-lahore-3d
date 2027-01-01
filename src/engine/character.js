@@ -11,6 +11,7 @@ import { WORLD_BOUNDS } from './world.js';
  * - Roll recovery animation after high drops
  */
 export function createCharacterController(scene, world, particles) {
+  const bounds = world.bounds || WORLD_BOUNDS;
   const rig = buildCharacterRig();
   scene.add(rig.root);
 
@@ -212,12 +213,12 @@ export function createCharacterController(scene, world, particles) {
     // Apply horizontal motion
     state.pos.x += state.vel.x * dt;
     state.pos.z += state.vel.z * dt;
-    state.pos.x = THREE.MathUtils.clamp(state.pos.x, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
-    state.pos.z = THREE.MathUtils.clamp(state.pos.z, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+    state.pos.x = THREE.MathUtils.clamp(state.pos.x, bounds.minX, bounds.maxX);
+    state.pos.z = THREE.MathUtils.clamp(state.pos.z, bounds.minZ, bounds.maxZ);
 
     // Static collider push-out (unless vaulting over low walls!)
     const r = 0.42;
-    for (const box of world.colliders) {
+    for (const box of world.getCollidersNear?.(state.pos.x, state.pos.z, 1) || world.colliders) {
       if (state.pos.y > box.maxY + 0.05) continue;
       if (
         state.pos.x + r > box.minX &&

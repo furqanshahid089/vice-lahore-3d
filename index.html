@@ -25,6 +25,40 @@
   <div id="vignette"         class="vignette"></div>
   <div id="scanlines"        class="scanlines"></div>
 
+  <!-- Full-screen map (Tab) -->
+  <div id="fullmap-screen" class="fullmap-screen hidden">
+    <div class="fullmap-header">
+      <span class="fullmap-title">GULBERG III — LAHORE</span>
+      <span class="fullmap-sub">31.5057°N · 74.3445°E</span>
+      <button id="btn-map-close" class="map-close-btn">×</button>
+    </div>
+    <canvas id="fullmap-canvas" class="fullmap-canvas"></canvas>
+    <div class="fullmap-legend">
+      <span><span class="leg-dot" style="background:#FF5E57"></span> Waypoint</span>
+      <span><span class="leg-dot" style="background:#00E5C3"></span> Your Car</span>
+      <span><span class="leg-dot" style="background:#fff"></span> You</span>
+      <span><span class="leg-dot" style="background:#3A86FF"></span> Police</span>
+      <span><span class="leg-dot" style="background:#FFD166"></span> Mission</span>
+    </div>
+  </div>
+
+  <!-- Sniper scope overlay -->
+  <div id="scope-overlay" class="scope-overlay hidden">
+    <div class="scope-ring"></div>
+    <div class="scope-cross scope-h"></div>
+    <div class="scope-cross scope-v"></div>
+    <div class="scope-mil scope-m1"></div>
+    <div class="scope-mil scope-m2"></div>
+    <div class="scope-mil scope-m3"></div>
+    <div class="scope-mil scope-m4"></div>
+  </div>
+
+  <!-- Crosshair -->
+  <div id="crosshair" class="crosshair hidden"></div>
+
+  <!-- Save notification -->
+  <div id="save-notif" class="save-notif hidden">💾 Progress Saved</div>
+
   <!-- ═══════════════════════════════════════════════════════
        WASTED / BUSTED OVERLAY
   ═══════════════════════════════════════════════════════ -->
@@ -310,6 +344,9 @@
         <div class="ctrl-row"><kbd>C</kbd><span>Cutscene Camera</span></div>
         <div class="ctrl-row"><kbd>M</kbd><span>Radio Station</span></div>
         <div class="ctrl-row"><kbd>SCROLL</kbd><span>Minimap Zoom</span></div>
+        <div class="ctrl-row"><kbd>TAB</kbd><span>Full-Screen Map</span></div>
+        <div class="ctrl-row"><kbd>RMB</kbd><span>Sniper Scope</span></div>
+        <div class="ctrl-row"><kbd>B</kbd><span>Save Progress</span></div>
       </div>
     </div>
 

@@ -17,6 +17,7 @@ export function createHudController(world, handlers = {}) {
     compassWpLabel: document.getElementById('compass-wp-label'),
     compassWpDist: document.getElementById('compass-wp-dist'),
     zoneTime: document.getElementById('hud-zone-time'),
+    coordinates: document.querySelector('.loc-coords'),
     speedLimit: document.getElementById('hud-speed-limit'),
     surfaceChip: document.getElementById('hud-surface-chip'),
     weatherChip: document.getElementById('hud-weather-chip'),
@@ -221,7 +222,7 @@ export function createHudController(world, handlers = {}) {
     const H = el.minimap.height;
     const CX = W / 2;
     const CY = H / 2;
-    const scale = minimapZoom;
+    const scale = world.isCity ? minimapZoom * 0.65 : minimapZoom;
 
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#0F151E';
@@ -232,6 +233,47 @@ export function createHudController(world, handlers = {}) {
 
     const wx = (x) => (x - playerPos.x) * scale;
     const wz = (z) => (z - playerPos.z) * scale;
+
+    if (world.isCity) {
+      ctx.fillStyle = '#27382f'; ctx.fillRect(-CX, -CY, W, H);
+      for (const box of world.colliders) {
+        ctx.fillStyle = '#46515a';
+        ctx.fillRect(wx(box.minX), wz(box.minZ), (box.maxX - box.minX) * scale, (box.maxZ - box.minZ) * scale);
+      }
+      const roads = world.map.nearby(playerPos.x, playerPos.z, Math.max(W, H) / scale);
+      for (const s of roads) {
+        ctx.beginPath(); ctx.moveTo(wx(s.a.x), wz(s.a.z)); ctx.lineTo(wx(s.b.x), wz(s.b.z));
+        ctx.strokeStyle = s.kind === 'motorway' || s.kind === 'trunk' ? '#c3a976' : '#82909a';
+        ctx.lineWidth = Math.max(2, s.width * scale); ctx.stroke();
+      }
+      if (activeWaypoint && world.showRoute !== false) {
+        if (!routeCache || routeCache.target !== activeWaypoint ||
+            Math.hypot(routeCache.x - playerPos.x, routeCache.z - playerPos.z) > 150) {
+          routeCache = { x: playerPos.x, z: playerPos.z, target: activeWaypoint,
+            points: world.map.route(playerPos, activeWaypoint) };
+        }
+        ctx.beginPath();
+        routeCache.points.forEach((p, i) => i ? ctx.lineTo(wx(p.x), wz(p.z)) : ctx.moveTo(wx(p.x), wz(p.z)));
+        ctx.strokeStyle = '#ff806e'; ctx.lineWidth = 3; ctx.stroke();
+      }
+      for (const c of trafficCars) {
+        ctx.fillStyle = '#e0ebef'; ctx.fillRect(wx(c.pos.x) - 2, wz(c.pos.z) - 2, 4, 4);
+      }
+      for (const c of copPositions) {
+        ctx.fillStyle = '#ff5c62'; ctx.fillRect(wx(c.x) - 3, wz(c.z) - 3, 6, 6);
+      }
+      for (const p of [activeWaypoint, missionTarget]) if (p) {
+        ctx.beginPath(); ctx.arc(wx(p.x), wz(p.z), 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff806e'; ctx.fill();
+      }
+      if (!inVehicle && vehiclePos) {
+        ctx.fillStyle = '#3ce3ce'; ctx.fillRect(wx(vehiclePos.x) - 3, wz(vehiclePos.z) - 3, 6, 6);
+      }
+      ctx.save(); ctx.rotate(Math.PI - heading); ctx.beginPath();
+      ctx.moveTo(0, -9); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath();
+      ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore(); ctx.restore();
+      return;
+    }
 
     // Lahore Canal water band (vibrant teal-blue!)
     ctx.fillStyle = '#12495C';
@@ -418,6 +460,14 @@ export function createHudController(world, handlers = {}) {
 
     // Top-left location / time / speed sign / weather — include day phase label
     el.zoneTime.textContent = `${speedZone.name} // ${formatTime(world.timeOfDay)} · ${dayNightLabel || 'GOLDEN HOUR'}`;
+    if (world.isCity) {
+      const coords = el.coordinates;
+      const { origin, scaleX } = world.map.data;
+      const lat = origin.lat - pos.z / 111320, lon = origin.lon + pos.x / scaleX;
+      const district = world.map.districts.reduce((a, b) =>
+        Math.hypot(b.center.x - pos.x, b.center.z - pos.z) < Math.hypot(a.center.x - pos.x, a.center.z - pos.z) ? b : a);
+      if (coords) coords.textContent = `${lat.toFixed(4)}°N · ${lon.toFixed(4)}°E · ${district.name.toUpperCase()}`;
+    }
     el.speedLimit.textContent = String(speedZone.limit);
     const surfLabel = surfaceType === 'wet'
       ? 'WET ASPHALT'
@@ -426,7 +476,7 @@ export function createHudController(world, handlers = {}) {
         : surfaceType === 'sand'
           ? 'CANAL BANK'
           : surfaceType === 'concrete'
-            ? 'GULBERG WALK'
+            ? (world.isCity ? 'CITY WALK' : 'GULBERG WALK')
             : 'DRY ASPHALT';
     el.surfaceChip.textContent = surfLabel;
     el.weatherChip.textContent = world.wetnessModes[world.wetnessModeIndex].label;
