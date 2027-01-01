@@ -294,7 +294,7 @@ export function buildTrafficCarMesh(color, spec) {
       wheel.position.set(x, 0.43, z);
       group.add(wheel); wheels.push(wheel);
     }
-    return { group, wheels, headMat, brakeMat };
+    return { group, wheels, headMat, brakeMat, paintMat: paint };
   }
   if (spec.type === 'rickshaw') {
     const greenMat = new THREE.MeshPhysicalMaterial({ color: 0x16a34a, roughness: 0.25, metalness: 0.4, clearcoat: 0.8 });
@@ -332,7 +332,7 @@ export function buildTrafficCarMesh(color, spec) {
       group.add(w);
       wheels.push(w);
     });
-    return { group, wheels, headMat, brakeMat };
+    return { group, wheels, headMat, brakeMat, paintMat: greenMat };
   }
 
   const paintMat = new THREE.MeshPhysicalMaterial({

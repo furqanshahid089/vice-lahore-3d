@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createContactMaterial } from './visual-surfaces.js';
+import { roadsideClear, signalPlacement } from './roadside-placement.js';
 
 const hash = (x, z, salt = 0) => {
   const n = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453;
@@ -98,8 +99,8 @@ export function createCityDetails() {
     signs.set(name, key); return key;
   }
   const position = new THREE.Vector3(), scale = new THREE.Vector3();
-  function makeTile(tx, tz, size, map, segments) {
-    const group = new THREE.Group(), batches = new Map(), signals = [], lamps = [];
+  function makeTile(tx, tz, size, map, segments, buildings = []) {
+    const group = new THREE.Group(), batches = new Map(), signals = [], lamps = [], fixtures = [];
     function add(geometry, material, x, y, z, w, h, d, angle = 0, signal = null) {
       const key = geometry + ':' + material;
       if (!batches.has(key)) batches.set(key, []);
@@ -150,6 +151,8 @@ export function createCityDetails() {
       const side = hash(x, z, 2) < 0.5 ? -1 : 1;
       const nx = dz / len * side, nz = -dx / len * side;
       const px = x + nx * (s.width / 2 + 1.1), pz = z + nz * (s.width / 2 + 1.1);
+      if (!roadsideClear(px, pz, segments, s, buildings, fixtures)) continue;
+      fixtures.push({ x: px, z: pz });
       const angle = Math.atan2(nx, nz);
       add('pole', 'metal', px, 3.1, pz, 1, 6.2, 1);
       add('box', 'metal', px - nx * 0.65, 6.15, pz - nz * 0.65, 0.16, 0.16, 1.5, angle);
@@ -161,14 +164,6 @@ export function createCityDetails() {
       if (s.name && hash(x, z, 8) < 0.2) {
         const sign = signMaterial(s.name);
         if (sign) add('plane', sign, px - nx * 0.16, 3.2, pz - nz * 0.16, 2.8, 0.7, 1, angle + Math.PI);
-      }
-      if (hash(x, z, 3) < 0.55) {
-        const treeX = x - nx * (s.width / 2 + 1.4), treeZ = z - nz * (s.width / 2 + 1.4);
-        add('trunk', 'bark', treeX, 1.7, treeZ, 1, 3.4, 1);
-        add('crown', 'leaf', treeX, 4.3, treeZ, 1.65, 2.0, 1.65);
-        add('crown', 'leafLight', treeX + 0.95, 4.2, treeZ + 0.4, 1.15, 1.4, 1.2);
-        add('crown', 'leaf', treeX - 0.8, 4.0, treeZ - 0.7, 1.25, 1.5, 1.3);
-        add('pool', 'contact', treeX, 0.006, treeZ, 5.5, 1, 5.5);
       }
       if (s.kind === 'primary' && hash(x, z, 11) < 0.07) {
         const bx = px + nx * 2, bz = pz + nz * 2;
@@ -187,10 +182,17 @@ export function createCityDetails() {
         for (let d = -width / 2 + 1; d < width / 2 - 0.5; d += 1.25) {
           add('box', 'paint', n.x + ux * 7 + uz * d, 0.055, n.z + uz * 7 - ux * d, 0.55, 0.025, 2.6, angle);
         }
-        const x = n.x + ux * 6 + uz * (width / 2 + 1), z = n.z + uz * 6 - ux * (width / 2 + 1);
+        const own = segments.find(s => (s.ai === id && s.bi === other) || (s.bi === id && s.ai === other));
+        const placement = signalPlacement(n, p, width, segments, own, buildings, fixtures);
+        if (!placement) continue;
+        const { x, z } = placement;
+        fixtures.push({ x, z });
         add('pole', 'metal', x, 2.1, z, 0.8, 4.2, 0.8);
-        add('box', 'black', x, 4.1, z, 0.48, 1.05, 0.42, angle);
-        add('bulb', 'signal', x + ux * 0.25, 4.1, z + uz * 0.25, 0.16, 0.16, 0.16, 0, { id, from: other });
+        add('box', 'black', x, 4.05, z, 0.52, 1.35, 0.42, angle);
+        for (let lamp = 0; lamp < 3; lamp++) {
+          add('bulb', 'signal', x + ux * 0.26, 4.45 - lamp * 0.4, z + uz * 0.26,
+            0.15, 0.15, 0.15, 0, { id, from: other, lamp });
+        }
       }
     }
     for (const [key, entries] of batches) {
@@ -208,12 +210,19 @@ export function createCityDetails() {
       if (phase === lastPhase) return;
       lastPhase = phase;
       for (const s of signals) {
-        s.mesh.setColorAt(s.index, new THREE.Color(signalIsGreen(s.id, s.from, map.nodes, elapsed) ? 0x31e676 : 0xff4035));
+        const green = signalIsGreen(s.id, s.from, map.nodes, elapsed);
+        const n = map.nodes[s.id], a = map.nodes[s.from];
+        const ew = Math.abs(n.x - a.x) > Math.abs(n.z - a.z);
+        const phase = ((elapsed + (s.id % 7) * 2) % 36 + 36) % 36;
+        const amber = ew ? phase >= 16 && phase < 18 : phase >= 34 && phase < 36;
+        const color = s.lamp === 0 ? (!green && !amber ? 0xff4035 : 0x441d19)
+          : s.lamp === 1 ? (amber ? 0xffbd38 : 0x44351b) : (green ? 0x31e676 : 0x173c29);
+        s.mesh.setColorAt(s.index, new THREE.Color(color));
         s.mesh.instanceColor.needsUpdate = true;
       }
     }
     update(0);
-    return { group, update, lamps, dispose() { group.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); } };
+    return { group, update, lamps, fixtures, dispose() { group.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); } };
   }
   return { makeTile, updateNight(night, wetness = 0) {
     materials.lamp.emissiveIntensity = 0.08 + night * 3;

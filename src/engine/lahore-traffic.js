@@ -3,6 +3,7 @@ import { buildCityTrafficVehicle } from './city-vehicles.js';
 import { signalIsGreen } from './lahore-street-details.js';
 import { footprintContact, trafficPose } from './traffic-motion.js';
 import { createHeadlightProjection } from './headlight-projection.js';
+import { createVehicleDeformation } from './vehicle-deformation.js';
 
 const TYPES = [
   { type: 'sedan', len: 4.6, w: 1.96, h: 0.78, cabH: 0.62, cabL: 2.5 },
@@ -54,7 +55,7 @@ export function createLahoreTraffic(scene, world) {
     const beam = createHeadlightProjection(mesh.group, spec.len / 2 + 0.1);
     mesh.group.visible = false; scene.add(mesh.group);
     cars.push({ id, type: spec.type, halfLen: spec.len / 2, halfW: spec.w / 2, mesh,
-      lod, beam, pos: new THREE.Vector3(), previous: new THREE.Vector3(), heading: 0, previousHeading: 0,
+      lod, beam, damage: { front: 0, rear: 0, left: 0, right: 0 }, pos: new THREE.Vector3(), previous: new THREE.Vector3(), heading: 0, previousHeading: 0,
       speed: 0, cursor: null, from: -1, wheelPhase: 0 });
   }
   function chooseNext(from, to) {
@@ -86,6 +87,10 @@ export function createLahoreTraffic(scene, world) {
       }, padding);
   }
   function spawn(car, focus, player) {
+    if (car.damageVisual) {
+      car.damage = { front: 0, rear: 0, left: 0, right: 0 };
+      car.damageVisual.update(car.damage);
+    }
     const candidates = map.nearby(focus.x, focus.z, 420).filter(s =>
       connected.has(s.ai) && Math.hypot((s.a.x + s.b.x) / 2 - focus.x, (s.a.z + s.b.z) / 2 - focus.z) < 420 &&
       Math.hypot((s.a.x + s.b.x) / 2 - focus.x, (s.a.z + s.b.z) / 2 - focus.z) > 75);
@@ -178,6 +183,17 @@ export function createLahoreTraffic(scene, world) {
     }
   }
   world.trafficCars = cars;
-  function applyBump(car) { car.speed *= 0.35; }
+  function applyBump(car, impulseX = 0, impulseZ = 0, impactSpeed = 0) {
+    car.speed *= 0.35;
+    if (impactSpeed < 3 || performance.now() - (car.lastImpact || 0) < 180) return;
+    car.lastImpact = performance.now();
+    const f = -(impulseX * Math.sin(car.heading) + impulseZ * Math.cos(car.heading));
+    const r = -(impulseX * Math.cos(car.heading) - impulseZ * Math.sin(car.heading));
+    const zone = Math.abs(f) >= Math.abs(r) ? (f > 0 ? 'front' : 'rear') : (r > 0 ? 'right' : 'left');
+    car.damage[zone] = Math.min(1, car.damage[zone] + Math.min(0.8, impactSpeed * 0.055));
+    if (!car.damageVisual) car.damageVisual = createVehicleDeformation(car.lod.detail, car.mesh.paintMat,
+      car.halfW * 2, car.halfLen * 2, car.type === 'bus' ? 2.5 : 1);
+    car.damageVisual.update(car.damage);
+  }
   return { cars, update, applyBump };
 }

@@ -19,6 +19,8 @@ export function createBuildingDetails() {
     grass: new THREE.MeshStandardMaterial({ color: 0x587d46 }),
     leaf: new THREE.MeshStandardMaterial({ color: 0x48733b, flatShading: true }),
     wood: new THREE.MeshStandardMaterial({ color: 0x956e46 }),
+    sandstone: new THREE.MeshStandardMaterial({ color: 0xc28e69, roughness: 0.95 }),
+    rail: new THREE.MeshStandardMaterial({ color: 0x48545a, metalness: 0.6, roughness: 0.45 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x35505c, roughness: 0.25 }),
   };
   const labels = [['GENERAL STORE', 'جنرل اسٹور'], ['CAFE', 'کیفے'], ['BAKERY', 'بیکری'], ['BOOK SHOP', 'کتاب گھر']];
@@ -83,6 +85,10 @@ export function createBuildingDetails() {
         for (let y = 3.2; y < Math.min(h - 1, 13); y += 3.2) {
           add('plaster', frontX + nx * 0.5, y, frontZ + nz * 0.5, 3, 0.18, 1.1, angle);
           add('wood', frontX + nx * 1.0, y + 0.65, frontZ + nz * 1.0, 3, 0.1, 0.1, angle);
+          for (const along of [-1.35, 0, 1.35]) {
+            add('rail', frontX + nx + Math.cos(angle) * along, y + 0.35,
+              frontZ + nz - Math.sin(angle) * along, 0.045, 0.65, 0.045, angle);
+          }
         }
       }
       if (district === 'heritage') {
@@ -90,8 +96,10 @@ export function createBuildingDetails() {
         for (let y = 3.4; y < Math.min(h - 1.5, 13); y += 3.2) {
           for (let i = 0; i < count; i++) {
             const along = ((i + 0.5) / count - 0.5) * facadeWidth;
-            add('arch', frontX + Math.cos(angle) * along + nx * 0.12, y,
-              frontZ - Math.sin(angle) * along + nz * 0.12, 1.25, 1.8, 1, angle);
+            add('archStone', frontX + Math.cos(angle) * along + nx * 0.12, y,
+              frontZ - Math.sin(angle) * along + nz * 0.12, 1.55, 2.0, 1, angle);
+            add('arch', frontX + Math.cos(angle) * along + nx * 0.15, y + 0.12,
+              frontZ - Math.sin(angle) * along + nz * 0.15, 1.2, 1.7, 1, angle);
           }
         }
       }
@@ -100,6 +108,7 @@ export function createBuildingDetails() {
           add('plaster', frontX + Math.cos(angle) * along + nx * 0.18, h / 2,
             frontZ - Math.sin(angle) * along + nz * 0.18, 0.12, h, 0.38, angle);
         }
+        add('glass', frontX + nx * 0.7, 2.8, frontZ + nz * 0.7, facadeWidth * 0.72, 0.16, 1.5, angle);
       }
       if (district === 'residential' || seed < 0.23) return;
       add('awning', frontX + nx * 0.65, 2.65, frontZ + nz * 0.65, 3.4, 0.16, 1.4, angle);
@@ -146,8 +155,8 @@ export function createBuildingDetails() {
     }
     function finish() {
       for (const [key, matrices] of batches) {
-        const geometry = key === 'contact' ? contactPlane : key === 'tank' ? cylinder : key === 'crown' ? crown : key === 'arch' ? arch : key.startsWith('sign') ? plane : box;
-        const material = key === 'arch' ? materials.glass : key.startsWith('sign') ? signs[Number(key.slice(4))] : materials[key];
+        const geometry = key === 'contact' ? contactPlane : key === 'tank' ? cylinder : key === 'crown' ? crown : key.startsWith('arch') ? arch : key.startsWith('sign') ? plane : box;
+        const material = key === 'arch' ? materials.glass : key === 'archStone' ? materials.sandstone : key.startsWith('sign') ? signs[Number(key.slice(4))] : materials[key];
         const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
         matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
         mesh.receiveShadow = true; group.add(mesh);

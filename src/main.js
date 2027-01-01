@@ -1024,6 +1024,7 @@ function handleGameEvent(type, val) {
     }
   } else if (type === 'collision') {
     audio.playImpact(val / 20);
+    if (val > 4) hud.showToast(`VEHICLE IMPACT · CONDITION ${vehicle.state.health}%`);
     if (val > 8 && game.wantedLevel < 5 && game.wantedCooldown <= 0) {
       game.wantedLevel = Math.min(5, game.wantedLevel + 1);
       game.wantedDecay = 12;

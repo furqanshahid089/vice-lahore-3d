@@ -9,6 +9,7 @@ import { vehicleBoxContact } from './vehicle-collision.js';
 import { footprintContact } from './traffic-motion.js';
 import { createHeadlightProjection } from './headlight-projection.js';
 import { vehicleSmokeEmission } from './vehicle-smoke.js';
+import { createVehicleDeformation } from './vehicle-deformation.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -23,6 +24,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 export function createVehicleController(scene, world, particles) {
   const bounds = world.bounds || WORLD_BOUNDS;
   const car = buildSportsCoupe();
+  const damageVisuals = new Map([['gt', createVehicleDeformation(car.chassis, car.paintMat, 2.14, 4.7, 0.9)]]);
   const gtParts = [...car.root.children], alternatives = new Map();
   let model = vehicleModel('gt');
   let garageChoice = null;
@@ -31,6 +33,7 @@ export function createVehicleController(scene, world, particles) {
     if (next.id !== 'gt' && !alternatives.has(next.id)) {
       const visual = buildCityTrafficVehicle(parseInt(next.color.slice(1), 16), next.spec);
       addVehicleDetails(visual.group, next.spec, visual.paintMat);
+      damageVisuals.set(next.id, createVehicleDeformation(visual.group, visual.paintMat, next.spec.w, next.spec.len, next.spec.h));
       if (next.id === 'van') {
         const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.3, next.spec.len * 1.35).rotateX(-Math.PI / 2), createContactMaterial());
         shadow.position.y = 0.055; visual.group.add(shadow);
@@ -41,6 +44,7 @@ export function createVehicleController(scene, world, particles) {
       alternatives.set(next.id, visual); car.root.add(visual.group);
     }
     model = next;
+    damageVisuals.get(model.id)?.update(state.damage);
     if (garageChoice) applyVisualCustomization(garageChoice);
     gtParts.forEach(part => { part.visible = model.id === 'gt'; });
     for (const [key, visual] of alternatives) visual.group.visible = key === model.id;
@@ -252,7 +256,7 @@ export function createVehicleController(scene, world, particles) {
         const otherVz = Math.cos(other.heading) * other.speed;
         const closing = (state.vel.x - otherVx) * nx + (state.vel.z - otherVz) * nz;
         if (closing < 0) {
-          traffic.applyBump(other, -nx * 4.5, -nz * 4.5);
+          traffic.applyBump(other, -nx * 4.5, -nz * 4.5, -closing);
           if (closing < -3.5) registerCollision(nx, nz, -closing, onEvent);
           state.vel.x -= 1.05 * closing * nx;
           state.vel.z -= 1.05 * closing * nz;
@@ -273,7 +277,7 @@ export function createVehicleController(scene, world, particles) {
     state.rollVel *= Math.exp(-8.8 * dt);
     state.roll += state.rollVel * dt;
 
-    state.hitShake = Math.max(0, state.hitShake - dt * 3.2);
+    state.hitShake = Math.max(0, state.hitShake - dt * 1.8);
     state.forwardSpeed = vFwd;
     state.lateralSpeed = vLat;
     state.speed = Math.hypot(vFwd, vLat);
@@ -407,7 +411,7 @@ export function createVehicleController(scene, world, particles) {
     const right = new THREE.Vector3(fwd.z, 0, -fwd.x);
     const localF = -(nx * fwd.x + nz * fwd.z);
     const localR = -(nx * right.x + nz * right.z);
-    const amt = THREE.MathUtils.clamp(impactSpeed * 0.032, 0.06, 0.35);
+    const amt = THREE.MathUtils.clamp(impactSpeed * 0.055, 0.06, 0.8);
 
     if (Math.abs(localF) >= Math.abs(localR)) {
       if (localF > 0) state.damage.front = Math.min(1, state.damage.front + amt);
@@ -417,14 +421,22 @@ export function createVehicleController(scene, world, particles) {
       else state.damage.left = Math.min(1, state.damage.left + amt);
     }
     state.health = Math.max(0, state.health - Math.round(impactSpeed * 0.7));
+    damageVisuals.get(model.id)?.update(state.damage);
     state.hitShake = Math.min(1, impactSpeed * 0.045);
     particles.emitSparks(state.pos.x - nx * 1.4, state.pos.y + 0.65, state.pos.z - nz * 1.4, Math.min(20, Math.round(impactSpeed * 1.3)));
+    if (impactSpeed > 5) {
+      particles.emit({ x: state.pos.x - nx * 1.5, y: state.pos.y + 0.55, z: state.pos.z - nz * 1.5,
+        count: Math.min(12, Math.round(impactSpeed * 0.6)), spread: 0.3, vy: 1.5,
+        vx: nx * 1.2, vz: nz * 1.2, randV: 3.5, life: 0.6, gravity: 9,
+        color: [0.38, 0.35, 0.3] });
+    }
     onEvent?.('collision', impactSpeed);
   }
 
   function repair() {
     state.damage = { front: 0, rear: 0, left: 0, right: 0 };
     state.health = 100;
+    for (const visual of damageVisuals.values()) visual.update(state.damage);
   }
 
   function setDriverVisible(visible) {

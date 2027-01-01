@@ -113,14 +113,17 @@ export function createLahoreWorld(scene, data, renderer) {
     const local = map.nearby(x0 + TILE / 2, z0 + TILE / 2, TILE);
     const parked = parking(tx, tz, TILE, local);
     group.add(parked.group); colliders.push(...parked.colliders);
-    const streetDetails = details.makeTile(tx, tz, TILE, map, local);
+    const nearbyFootprints = footprintBoxes.filter(b => b.minX < x0 + TILE + 12 && b.maxX > x0 - 12 &&
+      b.minZ < z0 + TILE + 12 && b.maxZ > z0 - 12);
+    const streetDetails = details.makeTile(tx, tz, TILE, map, local, [...nearbyFootprints, ...parked.colliders]);
     group.add(streetDetails.group);
     for (const island of map.roundabouts) if (Math.floor(island.x / TILE) === tx && Math.floor(island.z / TILE) === tz)
       colliders.push({ minX: island.x - island.radius, maxX: island.x + island.radius,
         minZ: island.z - island.radius, maxZ: island.z + island.radius, maxY: 0.45 });
     const buildingTile = buildingDetails.createTile();
-    const plantedAround = footprintBoxes.filter(b => b.minX < x0 + TILE + 12 && b.maxX > x0 - 12 &&
-      b.minZ < z0 + TILE + 12 && b.maxZ > z0 - 12);
+    const plantedAround = [...nearbyFootprints, ...parked.colliders, ...streetDetails.fixtures.map(p => ({
+      minX: p.x - 2.5, maxX: p.x + 2.5, minZ: p.z - 2.5, maxZ: p.z + 2.5,
+    }))];
     for (const site of landmarks) plantedAround.push({ minX: site.x - site.radius, maxX: site.x + site.radius,
       minZ: site.z - site.radius, maxZ: site.z + site.radius });
     function ribbon(widthExtra, y, material) {
@@ -211,8 +214,11 @@ export function createLahoreWorld(scene, data, renderer) {
       }
       const walled = map.project(31.59, 74.315);
       const historic = Math.hypot(b.minX - walled.x, b.minZ - walled.z) < 2000;
+      const district = map.districts.reduce((best, p) =>
+        Math.hypot(p.center.x - b.minX, p.center.z - b.minZ) < Math.hypot(best.center.x - b.minX, best.center.z - b.minZ) ? p : best);
       buildingTile.polygon(b.points, b.height, historic);
-      const mesh = new THREE.Mesh(geo, [historic ? heritageMat : roofMat, facades.materials[historic ? 'heritage' : 'commercial']]);
+      const style = historic ? 'heritage' : district.type === 'residential' ? 'residential' : 'commercial';
+      const mesh = new THREE.Mesh(geo, [historic ? heritageMat : roofMat, facades.materials[style]]);
       mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
       colliders.push({ ...b, maxY: b.height });
     }

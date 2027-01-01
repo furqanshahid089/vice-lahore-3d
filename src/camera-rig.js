@@ -60,7 +60,7 @@ export function createCameraRig(camera, game, character, vehicle, world = null, 
     const roughShake = (vehicle.state.surfaceType === 'gravel' || vehicle.state.surfaceType === 'sand')
       ? Math.min(0.08, vehicle.state.speed * 0.003)
       : Math.max(0, (vehicle.state.speed - 28) * 0.0025);
-    const shakeAmt = roughShake + vehicle.state.hitShake * 0.25 + game.damageFlash * 0.04;
+    const shakeAmt = roughShake + vehicle.state.hitShake * 0.7 + game.damageFlash * 0.04;
     camera.position.set(
       game.camCurrentPos.x + (Math.random() - 0.5) * shakeAmt,
       game.camCurrentPos.y + (Math.random() - 0.5) * shakeAmt,
